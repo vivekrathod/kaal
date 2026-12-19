@@ -50,20 +50,20 @@ await browser.newTab(`${SITE}/wide.html`);
 await wait(500);
 const tabId = await sw.run("chrome.tabs.query({}).then(tabs => Math.max(...tabs.map(tab => tab.id)))");
 const popup = await browser.newTab(`${EXT}/popup.html?tab=${tabId}&url=${encodeURIComponent(`${SITE}/wide.html`)}&title=${encodeURIComponent("Made-up statement")}`);
-await until(() => popup.page.run("!document.getElementById('primary').hidden && !document.getElementById('where').hidden"), "the popup and its vault choice");
+await until(() => popup.page.run("!document.getElementById('regular').hidden && !document.getElementById('where').hidden"), "the popup and its vault choice");
 out.where = await popup.page.run("({ label: document.querySelector('#where label').textContent, options: [...document.querySelectorAll('#vault option')].map((o) => o.textContent + (o.disabled ? ' [off]' : '') + (o.selected ? ' [chosen]' : '')) })");
 out.notesLink = (await popup.page.run("(() => { const a = document.getElementById('open-notes'); return a.hidden ? '' : a.href; })()")) === `${KAAL}/#/notes?vault=${first.id}`;
 const saved = (vault) => until(() => sw.run(`chrome.storage.session.get("tab:${tabId}").then(s => { const v = s["tab:${tabId}"]; return v && v.stage !== "saving" && v.vault === ${JSON.stringify(vault)} ? v : null; })`), "the save", 60000);
 const said = () => until(() => popup.page.run("(() => { const n = document.querySelector('#status .notice'); return n && n.textContent.startsWith('Saved') ? { text: n.textContent, link: document.querySelector('#status a').href } : null; })()"), "the popup's answer");
 
-await popup.page.click("#primary");
+await popup.page.click("#regular");
 const one = await saved(first.id);
 out.firstSave = { stage: one.stage, ...(await said()), here: await held(one.noteId, first.id), there: await held(one.noteId, second.id), unnamed: await held(one.noteId, "") };
 
 await choose(popup.page, "#vault", second.id);
 await until(() => sw.run(`chrome.storage.local.get("vault").then((s) => s.vault === ${JSON.stringify(second.id)})`), "the choice to be kept");
-await until(() => popup.page.run("!document.getElementById('primary').disabled"), "the button");
-await popup.page.click("#primary");
+await until(() => popup.page.run("!document.getElementById('regular').disabled"), "the button");
+await popup.page.click("#regular");
 const two = await saved(second.id);
 const answer = await until(async () => { const now = await said(); return now.text.includes(second.name) ? now : null; }, "the second answer");
 out.secondSave = { stage: two.stage, ...answer, here: await held(two.noteId, second.id), there: await held(two.noteId, first.id) };

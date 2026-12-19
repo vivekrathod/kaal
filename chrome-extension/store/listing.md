@@ -54,7 +54,7 @@ Kaal
 Taken from the manifest's `description`; change it there.
 
 ```text
-Save the page in front of you to your own Kaal server as a note, in one click. Medical receipts are checked beside the page.
+Save the page in front of you to your own Kaal server as a regular note or a medical receipt.
 ```
 
 ### Description (16000 characters)
@@ -62,8 +62,8 @@ Save the page in front of you to your own Kaal server as a note, in one click. M
 ```text
 Kaal for Chrome saves what you are looking at to your own Kaal server: a private vault for notes, documents and medical receipts that you, or someone you trust, run. It needs a Kaal server; Kaal is free, open-source software that installs with one command.
 
-ONE BUTTON
-Click the Kaal icon. The button says "Save to Kaal", or "Save receipt" on a site that receipts in your vault were saved from before, with the other choice underneath.
+CHOOSE WHAT TO SAVE
+Click the Kaal icon and choose "Save as medical receipt" or "Save as regular note". Opening the popup doesn't save anything.
 • A web page is kept as a PDF, printed by Chrome from the tab you are looking at, so a page behind a sign-in is saved as you see it.
 • A PDF, or a file you link to, is kept exactly as it is.
 • Right-click a page, a link or selected text for the same choices.
@@ -139,7 +139,7 @@ To know which page the user means when they click the toolbar button, a right-cl
 **alarms**
 
 ```text
-Every ten minutes, asks the user's own Kaal server how many receipts are waiting to be checked, to show that number on the toolbar icon, and for the host names of the sites that receipts in the user's vault were saved from, so that "Save receipt" is offered first on those sites, and for the names of the user's vaults there, so that the popup can say where a save goes.
+Every ten minutes, asks the user's own Kaal server how many receipts are waiting to be checked, to show that number on the toolbar icon, and for the host names of the sites that receipts in the user's vault were saved from, so that the separate direct-save keyboard shortcut can distinguish sites, and for the names of the user's vaults there, so that the popup can say where a save goes.
 ```
 
 **contextMenus**
@@ -151,7 +151,7 @@ Adds two right-click entries, "Save to Kaal" and "Save as medical receipt", for 
 **debugger**
 
 ```text
-Chrome gives an extension no other way to save a page as a true PDF. The extension attaches only to the tab the user is saving, only when they press Save, and sends only these commands. Runtime.evaluate, with the one fixed expression "document.contentType" (is the tab a PDF?); nothing else is evaluated and nothing is changed. For a web page: Page.getLayoutMetrics (its width, so nothing is cut off), Emulation.setEmulatedMedia (keep the screen's styles) and Page.printToPDF. For a PDF or linked file: Page.getFrameTree, Network.loadNetworkResource, IO.read and IO.close, which read it through that tab with the user's own sign-in. Only when the user presses "Load it again and save", for a PDF its site will not send twice: Page.reload, with Fetch.enable, Fetch.getResponseBody, Fetch.continueRequest and Fetch.disable, to copy that one document as it arrives; the tab receives it unaltered. It detaches when the save is done; Chrome shows its debugging bar meanwhile.
+The extension attaches only to the chosen tab, only after Save. Runtime.evaluate uses two fixed expressions: "document.contentType" identifies the document; the other reads a blob PDF's own object URL (up to 16 MiB) without reloading or retaining the URL. Page.getFrameTree checks the selected document. For web pages: Page.getLayoutMetrics, Emulation.setEmulatedMedia and Page.printToPDF keep the screen styles and width. For ordinary PDFs and links: Network.loadNetworkResource, IO.read and IO.close read the file through that tab. Only when asked to "Load it again and save": Page.reload, Fetch.enable, Fetch.getResponseBody, Fetch.continueRequest and Fetch.disable copy the PDF as it arrives and leave the site's reply unaltered. Chrome shows its debugging bar until the extension detaches.
 ```
 
 **identity**

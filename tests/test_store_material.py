@@ -281,10 +281,16 @@ def test_what_is_said_about_the_debugger_is_everything_the_extension_does_with_i
     sent = set(re.findall(r'command\("([A-Za-z]+\.[A-Za-z]+)"', background))
     assert "sendCommand(target, method, params)" in background and len(re.findall(r"sendCommand\(", "\n".join(path.read_text() for path in EXT.glob("*.js")))) == 1
     assert sent == set(re.findall(r"\b([A-Z][A-Za-z]*\.[a-z][A-Za-z]*)\b", reason)), "chrome-extension/store/listing.md must name exactly the debugger commands background.js sends"
-    # One of them evaluates an expression in the page being saved: a fixed one, which both texts give.
     evaluated = re.findall(r'expression:\s*("[^"]*"|[^,}]+)', background)
-    assert evaluated == ['"document.contentType"'], "what the extension evaluates in a page changed: say so in the listing and docs/privacy.md"
+    # Only the two fixed expressions disclosed in the listing and privacy policy may be run.
+    assert evaluated == ['"document.contentType"', 'READ_BLOB_PDF']
     assert '"document.contentType"' in reason and "`document.contentType`" in policy
+    assert "two fixed expressions" in reason and "a second fixed expression" in policy
+    match = re.search(r"const READ_BLOB_PDF = `(.*?)`;", background, re.S)
+    assert match
+    blob_reader = match[1]
+    assert "${" not in blob_reader and "fetch(location.href," in blob_reader
+    assert "location.protocol !== 'blob:'" in blob_reader and "document.contentType !== 'application/pdf'" in blob_reader
     for text in (policy, " ".join(listing.split())):
         assert "runs nothing in the pages you visit" not in text and "holds no access to any" not in text and "used for nothing else" not in text
     assert "runs nothing in a page you have not asked it to save" in policy
