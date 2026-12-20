@@ -658,10 +658,11 @@ kaal export-attachment "Tax 2025" ATTACHMENT_ID --output /tmp/tax-document.pdf
 
 The Chrome extension sends what you save straight to your Kaal server:
 
-- **One main button.** The popup offers **Save to Kaal** for the page in front
-  of you, or **Save receipt** on a site you have saved receipts from before,
-  with the other choice as a link underneath. A web page is kept as a PDF; a
-  PDF or a linked file is kept as it is.
+- **Choose what to save.** The toolbar opens a popup with **Save as medical
+  receipt** and **Save as regular note**. Nothing is saved until you choose.
+  A web page is kept as a PDF; a PDF or a linked file is kept as it is. If
+  Chrome cannot read a temporary PDF, use the viewer’s Download button (not
+  Print), then add the downloaded file in Kaal.
 - **Receipts are checked on the spot.** Saving a receipt opens Chrome's side
   panel beside the page with the web app's review screen: the values Kaal read,
   where each came from, and "Looks right" or "Save for later".

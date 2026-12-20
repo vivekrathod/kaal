@@ -6,7 +6,14 @@ import { Browser, Page, until } from "./cdp.mjs";
 
 const browser = new Browser(Number(process.env.E2E_DEBUG_PORT));
 // Without a key in its manifest the extension's id is one Chrome makes up, so it is read from the worker.
-const worker = await until(async () => (await browser.targets()).find((t) => t.type === "service_worker" && t.url.endsWith("/background.js")), "the extension's worker");
+const worker = await until(async () => {
+  // Chrome also starts component extensions with their own background.js (e.g. the PDF viewer).
+  for (const target of (await browser.targets()).filter(t => t.type === "service_worker" && t.url.endsWith("/background.js"))) {
+    const candidate = await new Page(target.webSocketDebuggerUrl).open();
+    try { if ((await candidate.run("chrome.runtime.getManifest().name")) === "Kaal") return target; }
+    finally { candidate.close(); }
+  }
+}, "Kaal's worker");
 const EXT = worker.url.replace(/\/background\.js$/, "");
 const sw = await new Page(worker.webSocketDebuggerUrl).open();
 // A worker that has only just started may not have its chrome object yet.

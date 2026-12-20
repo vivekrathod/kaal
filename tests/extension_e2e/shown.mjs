@@ -26,8 +26,8 @@ if (submit) await shown.page.run("document.getElementById('ask').submit(); 1").c
 await wait(2000);
 const tabId = await sw.run("chrome.tabs.query({}).then(tabs => Math.max(...tabs.map(tab => tab.id)))");
 const popup = await browser.newTab(`${EXT}/popup.html?tab=${tabId}&url=${encodeURIComponent(address)}&title=${encodeURIComponent("Made-up statement")}`);
-await until(() => popup.page.run("!document.getElementById('primary').hidden"), "popup buttons");
-await popup.page.click("#primary");
+await until(() => popup.page.run("!document.getElementById('regular').hidden"), "popup buttons");
+await popup.page.click("#regular");
 const settled = (what, skip = "") => until(() => sw.run(`chrome.storage.session.get("tab:${tabId}").then(s => { const v = s["tab:${tabId}"]; return v && v.stage !== "saving" && v.stage !== ${JSON.stringify(skip)} ? v : null; })`), what, 60000);
 let state = await settled("the save");
 out.state = { stage: state.stage, message: state.message || null, hint: state.hint || null, site: state.site || null, again: state.again === true };
