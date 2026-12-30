@@ -306,6 +306,14 @@ a page image of a receipt
 `status`, `q`, `sort`, `offset` and `limit` on the receipt list, `q` and
 `offset` on the note list, with the total returned beside each page.
 
+A note read or saved through `/v1/library/notes/{id}` comes with a `revision`.
+An editor that sends it back with its `PUT` is answered with 409, and nothing
+is written, if the title, tags or text changed in the meantime; without it the
+note is replaced whatever happened to it. A page, a file or selected text is
+added to the end of a note, under a heading of its own, with
+`POST /v1/library/notes/{id}/captures` or `…/captures/text`: all of it or, if
+anything fails, none of it. Receipts and notes in the Trash are refused.
+
 **Clients.** Point the same `kaal` command at the server with
 `~/.config/kaal/config.toml` (or `KAAL_CONFIG`), mode 600:
 

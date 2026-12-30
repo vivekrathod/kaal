@@ -26,7 +26,7 @@ const STEPS = {
   },
   chrome: {
     title: "Get Kaal for Chrome",
-    todo: (list) => [h("p", { class: "muted small" }, "Saves the page in front of you in one click, as a note or as a medical receipt. ",
+    todo: (list) => [h("p", { class: "muted small" }, "Saves the page in front of you, as a note or as a medical receipt. ",
       h("a", { href: CHROME_STORE, target: "_blank", rel: "noopener" }, "Add it from the Chrome Web Store"),
       ", open its settings, enter this address and connect with your Kaal sign-in:"),
       command(list.address || location.origin)],

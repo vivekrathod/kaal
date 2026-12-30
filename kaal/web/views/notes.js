@@ -482,8 +482,10 @@ export function noteEditView(container, noteId, { go, expired }) {
     }
     drawFiles();
 
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
+    // The version of the note this editor holds. Kaal refuses to save it over a newer one, such as
+    // the note after Kaal for Chrome added a page to it, unless `anyway` says to.
+    let revision = note.revision || "";
+    const store = async (anyway) => {
       if (!title.value.trim() || !body.value.trim()) {
         replace(status, notice("A note needs a title and some text.", "error"));
         return;
@@ -492,8 +494,9 @@ export function noteEditView(container, noteId, { go, expired }) {
       save.disabled = true;
       let savedId = noteId;
       try {
-        const saved = noteId ? await api.updateNote(noteId, content) : await api.createNote(content);
+        const saved = noteId ? await api.updateNote(noteId, anyway ? content : { ...content, revision }) : await api.createNote(content);
         savedId = noteId || (saved.note || saved).id;
+        revision = (saved.note || {}).revision || "";
         if (waiting.length) {
           let stored = [];
           let failure = null;
@@ -506,16 +509,28 @@ export function noteEditView(container, noteId, { go, expired }) {
           // The text referred to each new file by a stand-in id; give it the real ones.
           let text = content.body;
           stored.forEach((file, position) => { text = text.split(`(attachment:${waiting[position].id})`).join(`(attachment:${file.id})`); });
-          if (text !== content.body) await api.updateNote(savedId, { ...content, body: text });
+          if (text !== content.body) await api.updateNote(savedId, { ...content, body: text, revision });
           if (failure) throw failure;
         }
         go(`note/${encodeURIComponent(savedId)}`);
       } catch (error) {
         if (error.status === 401) return expired();
         save.disabled = false;
+        if (error.status === 409 && noteId) {
+          replace(status, notice("This note was changed somewhere else after you opened it. Nothing was saved; what you typed is still here.", "error"),
+            h("div", { class: "row-actions stale" },
+              h("a", { href: `#/note/${encodeURIComponent(noteId)}`, target: "_blank", rel: "noopener", class: "button small" }, "Open the current version"),
+              h("button", { type: "button", class: "button small", onClick: () => store(true) }, "Save mine anyway")),
+            h("p", { class: "hint" }, "“Save mine anyway” replaces the other version, with anything that was added to it."));
+          return;
+        }
         // The note itself may already be saved; say so, so it is not typed twice.
         replace(status, notice(error.message, "error"), savedId && !noteId ? h("p", { class: "hint" }, "The note was saved. ", h("a", { href: `#/note/${encodeURIComponent(savedId)}` }, "Open it")) : null);
       }
+    };
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      store(false);
     });
     replace(container, h("a", { href: cancel, class: "back" }, "‹ Back"), form);
   }

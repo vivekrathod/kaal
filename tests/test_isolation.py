@@ -120,6 +120,8 @@ BODIES = {
     ("POST", "/v1/notes/{note_id}/attachments"): {"files": upload(b"intruder", "x.txt")},
     ("PUT", "/v1/library/notes/{note_id}"): {"json": {"title": "Intruder", "body": "intruder"}},
     ("POST", "/v1/library/notes/{note_id}/attachments"): {"files": upload(b"intruder", "x.txt")},
+    ("POST", "/v1/library/notes/{note_id}/captures"): {"files": upload(b"intruder", "x.txt")},
+    ("POST", "/v1/library/notes/{note_id}/captures/text"): {"json": {"text": "intruder"}},
     ("PATCH", "/v1/medical/receipts/{note_id}/fields"): {"json": {"fields": {"amount": "1.00"}}},
     ("DELETE", "/v1/notes/{note_id}"): {"params": {"confirm": "true"}},
     ("DELETE", "/v1/library/notes/{note_id}"): {"params": {"confirm": "true"}},

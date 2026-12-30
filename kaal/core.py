@@ -361,6 +361,16 @@ def secure_write_json(path: Path, data: Any) -> None:
             pass
 
 
+def secure_write_bytes(path: Path, data: bytes) -> None:
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))   # readable by its owner only
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
 def vault_lock_held() -> bool:
     return getattr(current_vault().lock_state, "depth", 0) > 0
 
@@ -1132,11 +1142,18 @@ def library_search(args: argparse.Namespace) -> None:
     emit(page, ensure_ascii=False, meta={**paging, "origins": origins})
 
 
+def note_revision(note: dict[str, Any]) -> str:
+    """Names what an editor would write over: the title, the tags and the text. An editor sends it back
+    with a save, so that a note changed in the meantime is not overwritten. ``updated`` would not do:
+    it counts whole seconds, and moves when a file is attached."""
+    return hashlib.sha256(json.dumps([note.get("title", ""), sorted(note.get("tags") or []), note.get("body", "")], ensure_ascii=False).encode()).hexdigest()
+
+
 def library_show(args: argparse.Namespace) -> None:
     init_if_needed()
     meta = library_note_meta(load_index(), args.note_id)
     note = load_note(meta)
-    emit({"status": "ok", "note": {**library_note_summary(meta), "body": note.get("body", "")}}, ensure_ascii=False)
+    emit({"status": "ok", "note": {**library_note_summary(meta), "body": note.get("body", ""), "revision": note_revision(note)}}, ensure_ascii=False)
 
 
 def library_create(args: argparse.Namespace) -> None:
@@ -1151,7 +1168,7 @@ def library_create(args: argparse.Namespace) -> None:
         source["title"] = source_title
     with vault_capture_lock():
         meta = create_note(args.title.strip(), body, tags=parse_tags(args.tags), sensitivity="auto", source=source if len(source) > 1 else None)
-    emit({"status": "created", "note": library_note_summary(meta)}, ensure_ascii=False)
+    emit({"status": "created", "note": {**library_note_summary(meta), "revision": note_revision({**meta, "body": body})}}, ensure_ascii=False)
 
 
 def write_library_note(meta: dict[str, Any], note: dict[str, Any]) -> None:
@@ -1175,13 +1192,120 @@ def library_update(args: argparse.Namespace) -> None:
         index = load_index()
         meta = library_note_meta(index, args.note_id, allow_trashed=False)
         note = load_note(meta)
+        opened = getattr(args, "revision", "") or ""
+        if opened and opened != note_revision(note):
+            die("This note was changed somewhere else after it was opened here.", kind="conflict")
         note["title"] = args.title.strip()
         note["tags"] = parse_tags(args.tags)
         note["body"] = body
         note["updated"] = now_iso()
         write_library_note(meta, note)
         save_index(index)
-    emit({"status": "updated", "note": library_note_summary(meta)}, ensure_ascii=False)
+    emit({"status": "updated", "note": {**library_note_summary(meta), "revision": note_revision(note)}}, ensure_ascii=False)
+
+
+# --- adding to the end of a note that exists
+
+NOTE_TEXT_LIMIT = 1_000_000   # characters; the editors cannot save a longer note
+
+
+def heading_text(text: str) -> str:
+    """A page's title as the text of a heading: on one line, and with nothing in it that Markdown would act on."""
+    line = " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", text).split())[:500]
+    line = re.sub(r"&(?=#?\w+;)", "&amp;", line).replace("<", "&lt;")
+    # An underscore inside a word is left alone, as Markdown does, so that the word can still be searched for.
+    line = re.sub(r"[\\`*\[\]~]|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])", r"\\\g<0>", line)
+    return f"{line} #" if line.endswith("#") else line   # "#" at the end of a heading would be taken for its closing mark
+
+
+def file_reference(name: str, attachment_id: str) -> str:
+    """How a note's text refers to one of its files, as the web app's editor writes it."""
+    mark = "!" if re.search(r"\.(png|jpe?g|gif|webp)$", name, re.IGNORECASE) else ""
+    label = name.replace("[", "").replace("]", "")
+    return f"{mark}[{label}](attachment:{attachment_id})"
+
+
+@contextmanager
+def note_untouched_on_failure(note_id: str) -> Iterator[None]:
+    """Put a note's text, its files and the index back as they were if anything inside fails.
+    A KaalError is not an Exception, and is undone like any other failure."""
+    folder = attachment_note_dir(note_id)
+    had = set(folder.iterdir()) if folder.is_dir() else None
+    kept = {path: path.read_bytes() if path.exists() else None
+            for path in (plaintext_note_path(note_id), encrypted_note_path(note_id), current_vault().index_path)}
+    try:
+        yield
+    except BaseException:
+        # The new file goes first: on a full disk it makes the room to write the rest back.
+        if had is None:
+            shutil.rmtree(folder, ignore_errors=True)
+        elif folder.is_dir():
+            for added in set(folder.iterdir()) - had:
+                shutil.rmtree(added, ignore_errors=True)
+        for path, data in kept.items():
+            if data is None:
+                path.unlink(missing_ok=True)
+            elif not path.exists() or path.read_bytes() != data:
+                secure_write_bytes(path, data)
+        raise
+
+
+def append_capture(args: argparse.Namespace, kind: str, fallback_title: str, content: Callable[[str], str], src: Path | None = None) -> None:
+    """Add a section to the end of a note: a rule, a heading, when and where it is from, then ``content``
+    (given the id of the new file, when there is one). All of it is written, or none of it."""
+    source_url = sanitized_capture_url(getattr(args, "source_url", "") or "")
+    source_title = (getattr(args, "source_title", "") or "").strip()
+    captured_at = " ".join((getattr(args, "captured_at", "") or "").split()) or now_iso()
+    heading = heading_text((getattr(args, "title", "") or "").strip() or source_title or fallback_title) or heading_text(fallback_title)
+
+    def with_section(body: str, attachment_id: str) -> str:
+        # The "Source URL:" line keeps this exact form: the server shows only its host to a caller without the reveal scope.
+        address = [f"Source URL: {source_url}"] if source_url else []
+        section = ["---", "", f"## {heading}", "", f"Captured at: {captured_at}", *address, "", content(attachment_id), ""]
+        return "\n".join([body.rstrip(), "", *section]).lstrip("\n")
+
+    source = {"type": kind, "captured_at": captured_at, **({"url": source_url} if source_url else {}), **({"title": source_title} if source_title else {})}
+    attachment: dict[str, Any] | None = None
+    with vault_capture_lock():
+        index = load_index()
+        meta = library_note_meta(index, args.note_id, allow_trashed=False)
+        note = load_note(meta)
+        if len(with_section(note.get("body", ""), "0" * 12)) > NOTE_TEXT_LIMIT:
+            die("That note is too long to add anything more to it. Save this as a new note instead.")
+        with note_untouched_on_failure(meta["id"]):
+            if src is not None:
+                attachment = attach_file_to_note(meta, src, sensitivity="auto", extract=True, ocr=True, source=source)
+                index = load_index()
+                meta = library_note_meta(index, args.note_id, allow_trashed=False)
+            note["body"] = with_section(note.get("body", ""), attachment["id"] if attachment else "")
+            note["updated"] = now_iso()
+            write_library_note(meta, note)
+            save_index(index)
+    emit({
+        "status": "appended",
+        "id": meta["id"],
+        "title": meta["title"],
+        "note": {**library_note_summary(meta), "revision": note_revision(note)},
+        **({"attachment": library_attachment_summary(attachment)} if attachment else {}),
+    }, ensure_ascii=False)
+
+
+def library_append_capture(args: argparse.Namespace) -> None:
+    """Add a browser artifact to the end of a note, as a file with a heading of its own."""
+    init_if_needed()
+    src = Path(args.file).expanduser().resolve()
+    if not src.is_file():
+        die(f"Capture file not found: {src}")
+    append_capture(args, "browser-capture", src.stem.replace("_", " ").replace("-", " "), lambda attachment_id: file_reference(src.name, attachment_id), src)
+
+
+def library_append_capture_text(args: argparse.Namespace) -> None:
+    """Add text selected in the browser to the end of a note."""
+    init_if_needed()
+    text = (args.text or "").strip()
+    if not text:
+        die("Selected browser text is required")
+    append_capture(args, "browser-selection", "Browser selection", lambda _attachment_id: text)
 
 
 def library_trash(args: argparse.Namespace) -> None:
