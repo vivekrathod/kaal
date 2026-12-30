@@ -301,6 +301,43 @@ def test_toolbar_popup_requires_an_explicit_choice_in_a_real_browser(stage):
     assert out["beforeChoice"] == {"notes": 0, "receipts": 0, "hasState": False}
 
 
+def test_a_note_is_named_before_it_is_saved_and_a_receipt_never_asks(stage):
+    out = drive(stage, "ask.mjs")
+    # The name box holds the default, selected, so that Enter keeps it and typing replaces it.
+    asked = {"value": "Made-up statement", "focused": True, "selected": True, "limit": 500}
+    assert out["popupAsks"] == asked | {"buttonsHidden": True} and out["panelAsks"] == asked
+    assert out["whileAsking"] == {"state": None, "written": [0, 0]}, "nothing is read or sent before Save"
+    assert out["popupCancelled"] == {"state": None, "written": [0, 0], "asking": False, "buttonsBack": True}
+    assert out["panelCancelled"] == {"state": None, "written": [0, 0]}
+    assert out["enter"] == {"title": "Made-up statement", "source": "Made-up statement", "file": "Made-up statement.pdf", "kept": []}
+    assert out["typed"] == {"title": "Boiler guide, 2026", "source": "Made-up statement", "file": "Made-up statement.pdf"}
+    assert out["blank"]["title"] == "Made-up statement"
+    # A failed save of selected text is repeated as it was asked for, not as a save of the whole page.
+    assert (out["failed"]["name"], out["failed"]["selectionText"]) == ("Only these words", "MADE-UP SELECTED WORDS")
+    assert out["again"] == {"title": "Only these words", "files": 0, "holdsTheWords": True, "kept": []}
+    # A page that has changed in the meantime is not saved in the other's place, whatever its address.
+    for moved in (out["moved"], out["blobMoved"]):
+        assert moved["stage"] == "error" and "tab changed" in moved["message"] and moved["written"] == [0, 0], out
+    assert out["blobAsked"] == {"name": "Original PDF", "keepsTheAddress": False} and out["blobTold"] is False
+    assert out["blobSaved"] == {"stage": "saved", "message": None, "title": "Original PDF"}
+    assert out["receipts"] == {"asked": False, "written": [0, 2]}
+    assert out["refused"] == "error"
+
+
+@pytest.mark.skipif(os.environ.get("KAAL_E2E_ACTION") != "1" or not shutil.which("xdotool"), reason="set KAAL_E2E_ACTION=1 with a display and xdotool to press the real shortcuts")
+def test_the_real_shortcuts_put_the_keyboard_on_the_name_and_enter_accepts_it(stage):
+    out = drive(stage, "keys.mjs")
+    ready = {"focused": True, "selected": True}
+    assert out["closed"] == ready and out["beforeEnter"] == [0, 0]
+    assert out["closedSaved"] == {"stage": "saved", "title": "Made-up statement", "written": [1, 0]}
+    # With the panel already open and the page holding the keyboard, the shortcut moves it to the name.
+    assert out["open"] == ready
+    assert out["openSaved"] == {"stage": "saved", "title": "Made-up statement", "written": [1, 0], "pageHeardEnter": False}
+    assert out["popup"] == ready and out["popupSaved"] == {"stage": "saved", "title": "Made-up statement", "written": [1, 0]}
+    assert out["blob"] == {"stage": "saved", "message": None, "title": "Original PDF"}
+    assert out["receipt"] == {"stage": "review", "written": [0, 1]}
+
+
 @pytest.mark.parametrize("visibility", ["hidden", "known"])
 def test_native_blob_pdf_saves_original_bytes_without_blob_provenance(stage, visibility):
     out = drive(stage, "blob.mjs", E2E_VISIBILITY=visibility)

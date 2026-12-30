@@ -660,14 +660,15 @@ The Chrome extension sends what you save straight to your Kaal server:
 
 - **Choose what to save.** The toolbar opens a popup with **Save as medical
   receipt** and **Save as regular note**. Nothing is saved until you choose.
+  A note is named first: the page's title is filled in, and Enter keeps it.
   A web page is kept as a PDF; a PDF or a linked file is kept as it is. If
   Chrome cannot read a temporary PDF, use the viewer’s Download button (not
   Print), then add the downloaded file in Kaal.
 - **Receipts are checked on the spot.** Saving a receipt opens Chrome's side
   panel beside the page with the web app's review screen: the values Kaal read,
   where each came from, and "Looks right" or "Save for later".
-- **Right-click** has two entries, "Save to Kaal" (a page, a link, or selected
-  text) and "Save as medical receipt".
+- **Right-click** has two entries, "Save to Kaal…" (a page, a link, or selected
+  text; it asks for the note's name) and "Save as medical receipt".
 - **The number on the icon** is how many receipts are waiting to be checked.
 - **No access to websites.** The extension reads the page or file you save
   through the tab itself, at the moment you save, and holds no standing access

@@ -133,6 +133,41 @@ export function fileNameFor(title, address, type = "") {
   return clean.toLowerCase().endsWith(`.${ending}`) ? clean : `${clean}.${ending}`;
 }
 
+// A temporary address a page made for itself. It is of no use to anyone later, and is never kept.
+export const isBlob = (address) => /^blob:/i.test(address || "");
+export const blobFree = (value) => /blob:/i.test(value || "") ? "" : value || "";
+
+// --- naming a note
+
+// The longest name Kaal takes for a note.
+export const NAME_LIMIT = 500;
+
+// A name on one line and no longer than that, not cut through the middle of a character.
+export function cleanName(text) {
+  const line = typeof text === "string" ? text.replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim() : "";
+  return line.slice(0, NAME_LIMIT).replace(/[\ud800-\udbff]$/, "").trim();
+}
+
+// The name offered for a note, which is the one Kaal gives a note that arrives without any: the
+// page's title, else the file's name without its ending. A temporary PDF has neither to go by.
+export function defaultName({ title = "", url = "", linkUrl = "", selectionText = "" } = {}) {
+  if (!url || isBlob(url)) return "Original PDF";
+  const titled = cleanName(blobFree(title));
+  if (titled) return titled;
+  if (selectionText.trim()) return "Browser selection";
+  return cleanName(fileNameFor("", linkUrl || url).replace(/\.[a-z0-9]{1,8}$/i, "").replace(/[_-]+/g, " "));
+}
+
+// What the worker is sent to save a tab, from what is known of the save (see stateKey): the answer
+// to the question above, or a save that failed, repeated with everything that was chosen for it.
+export function saveMessage(state, tabId, more = {}) {
+  const { mode, url = "", title = "", linkUrl = "", selectionText = "", name = "" } = state;
+  return { action: "save", mode, tabId, url, title, linkUrl, selectionText, name, ...more };
+}
+
+// Said when the tab shows something else by the time it is to be saved. Nothing is saved then.
+export const TAB_CHANGED = { message: "The tab changed before Kaal could save it.", hint: "Open the Kaal toolbar menu again on the page you want to save." };
+
 // What to tell the person when Kaal or Chrome says no, and what they can do.
 export function explain(status, serverMessage = "") {
   if (status === 0) return { message: "Can't reach Kaal.", hint: "Check that this computer is on your network, then try again." };

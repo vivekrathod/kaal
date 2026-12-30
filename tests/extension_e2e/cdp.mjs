@@ -30,6 +30,13 @@ export class Page {
     const box = await this.run(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     for (const type of ["mousePressed", "mouseReleased"]) await this.send("Input.dispatchMouseEvent", { type, x: box.x, y: box.y, button: "left", clickCount: 1 });
   }
+  // A key pressed and let go, as the keyboard sends it.
+  async press(key) {
+    const number = { Enter: 13, ArrowDown: 40, ArrowUp: 38 }[key];
+    const event = { key, code: key, windowsVirtualKeyCode: number, nativeVirtualKeyCode: number };
+    await this.send("Input.dispatchKeyEvent", { type: "keyDown", ...event, ...(key === "Enter" ? { text: "\r" } : {}) });
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+  }
   close() { this.socket.close(); }
 }
 export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -53,4 +60,12 @@ export class Browser {
     return { target, page };
   }
   async closeTab(id) { await fetch(`${this.base}/json/close/${id}`); }
+}
+
+// Saving as a regular note, as a person does it: the button, then Enter on the name Kaal offers.
+export async function saveAsNote(page, typed = "") {
+  await page.click("#regular");
+  await until(() => page.run("document.activeElement === document.getElementById('ask-name')"), "the name to be asked for");
+  if (typed) await page.send("Input.insertText", { text: typed });
+  await page.press("Enter");
 }

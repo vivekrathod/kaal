@@ -1,6 +1,6 @@
 // What a tab shows is saved for what it is: a PDF inside a web page as that PDF, and a PDF the
 // site will not hand out twice not at all. tests/test_extension_e2e.py checks what this prints.
-import { Browser, Page, wait, until } from "./cdp.mjs";
+import { Browser, Page, wait, until, saveAsNote } from "./cdp.mjs";
 
 const { E2E_KAAL: KAAL, E2E_SITE: SITE, E2E_TOKEN: token, E2E_DEBUG_PORT: debugPort, E2E_EXTENSION_ID: extensionId, E2E_PAGE: path, E2E_SUBMIT: submit } = process.env;
 const browser = new Browser(Number(debugPort));
@@ -27,7 +27,7 @@ await wait(2000);
 const tabId = await sw.run("chrome.tabs.query({}).then(tabs => Math.max(...tabs.map(tab => tab.id)))");
 const popup = await browser.newTab(`${EXT}/popup.html?tab=${tabId}&url=${encodeURIComponent(address)}&title=${encodeURIComponent("Made-up statement")}`);
 await until(() => popup.page.run("!document.getElementById('regular').hidden"), "popup buttons");
-await popup.page.click("#regular");
+await saveAsNote(popup.page);
 const settled = (what, skip = "") => until(() => sw.run(`chrome.storage.session.get("tab:${tabId}").then(s => { const v = s["tab:${tabId}"]; return v && v.stage !== "saving" && v.stage !== ${JSON.stringify(skip)} ? v : null; })`), what, 60000);
 let state = await settled("the save");
 out.state = { stage: state.stage, message: state.message || null, hint: state.hint || null, site: state.site || null, again: state.again === true };

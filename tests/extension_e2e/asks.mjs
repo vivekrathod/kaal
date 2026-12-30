@@ -2,7 +2,7 @@
 // for a person to answer Chrome's own question in the test browser's window,
 // and checks what follows.
 // tests/test_extension_e2e.py checks what this prints.
-import { Browser, Page, wait, until } from "./cdp.mjs";
+import { Browser, Page, wait, until, saveAsNote } from "./cdp.mjs";
 
 const { E2E_KAAL: KAAL, E2E_SITE: SITE, E2E_TOKEN: token, E2E_DEBUG_PORT: debugPort, E2E_EXTENSION_ID: extensionId } = process.env;
 const browser = new Browser(Number(debugPort));
@@ -28,7 +28,7 @@ await wait(800);
 const tabId = await sw.run("chrome.tabs.query({}).then(tabs => Math.max(...tabs.map(tab => tab.id)))");
 const popup = await browser.newTab(`${EXT}/popup.html?tab=${tabId}&url=${encodeURIComponent(`${SITE}/tab-refuses.pdf`)}&title=${encodeURIComponent("Refusing statement")}`);
 await until(() => popup.page.run("!document.getElementById('regular').hidden"), "popup buttons");
-await popup.page.click("#regular");
+await saveAsNote(popup.page);
 const refused = await stateOf(tabId, 'v.stage !== "saving"');
 out.refused = { stage: refused.stage, site: refused.site || null };
 await browser.closeTab(popup.target.id).catch(() => {});

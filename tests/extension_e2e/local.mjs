@@ -1,7 +1,7 @@
 // A PDF opened from this computer (a file:// address) is saved like any other.
 // tests/test_extension_e2e.py checks what this prints.
 import { pathToFileURL } from "node:url";
-import { Browser, Page, wait, until } from "./cdp.mjs";
+import { Browser, Page, wait, until, saveAsNote } from "./cdp.mjs";
 
 const { E2E_KAAL: KAAL, E2E_TOKEN: token, E2E_DEBUG_PORT: debugPort, E2E_EXTENSION_ID: extensionId, E2E_LOCAL_FILE: local } = process.env;
 const browser = new Browser(Number(debugPort));
@@ -30,7 +30,7 @@ const settled = () => until(() => sw.run(`chrome.storage.session.get("tab:${tabI
 // of the save, and Chrome grants it without a question of its own. Where Chrome would not take the
 // click as the person's, the popup offers a button that asks again.
 out.heldBefore = await sw.run(`chrome.permissions.contains({ origins: ["file:///*"] })`);
-await popup.page.click("#regular");
+await saveAsNote(popup.page);
 let state = await settled();
 out.first = { stage: state.stage, message: state.message || null, site: state.site || null };
 if (state.stage === "error" && state.site === "file://") {

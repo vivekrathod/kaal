@@ -1,7 +1,8 @@
-// The toolbar only opens the chooser; a separate click selects what to save.
+// The toolbar only opens the chooser; a separate click selects what to save, and a note is named first.
 
-import { MODES, isProtectedPage, stateKey, accessAsk, THIS_COMPUTER, LOAD_AGAIN, savingInto, canSaveInto, inKaal, savedLine } from "./lib.js";
+import { MODES, isProtectedPage, stateKey, accessAsk, THIS_COMPUTER, LOAD_AGAIN, savingInto, canSaveInto, inKaal, savedLine, defaultName, saveMessage } from "./lib.js";
 import { updateWaiting, finishUpdate } from "./fresh.js";
+import { askForm } from "./ask.js";
 
 const primary = document.getElementById("primary");
 const choices = { medical: document.getElementById("medical"), general: document.getElementById("regular") };
@@ -32,7 +33,8 @@ function openPanel(tab) {
 }
 
 function show(state, tab, server) {
-  if (!state) return say();
+  // A name asked for in the side panel is answered there; the choices here are open all the same.
+  if (!state || state.stage === "asking") return say();
   if (state.stage === "saving") return say(element("p", "notice", MODES[state.mode].saving));
   if (state.stage === "error") {
     const fix = state.settings ? element("button", "button small", "Open settings") : null;
@@ -43,12 +45,12 @@ function show(state, tab, server) {
     if (allow) {
       allow.addEventListener("click", async () => {
         const granted = await chrome.permissions.request({ origins: [`${state.site}/*`] }).catch(() => false);
-        if (granted) chrome.runtime.sendMessage({ action: "save", mode: state.mode, tabId: tab.id, url: state.url, title: state.title, linkUrl: state.linkUrl }).catch(() => {});
+        if (granted) chrome.runtime.sendMessage(saveMessage(state, tab.id)).catch(() => {});
       });
     }
     // A PDF its site will not send twice: offer to load the tab again and keep it as it arrives.
     const loadAgain = state.again ? element("button", "button small", LOAD_AGAIN.label) : null;
-    if (loadAgain) loadAgain.addEventListener("click", () => chrome.runtime.sendMessage({ action: "save", mode: state.mode, tabId: tab.id, url: state.url, title: state.title, again: true }).catch(() => {}));
+    if (loadAgain) loadAgain.addEventListener("click", () => chrome.runtime.sendMessage(saveMessage(state, tab.id, { again: true })).catch(() => {}));
     return say(element("p", "notice error", state.message), state.hint ? element("p", "hint", state.hint) : null,
       allow ? element("p", "hint", ask.hint) : null, fix, allow, loadAgain, loadAgain ? element("p", "hint", LOAD_AGAIN.hint) : null);
   }
@@ -150,22 +152,41 @@ async function start() {
     return;
   }
 
-  const run = (mode) => async () => {
+  const chooser = document.getElementById("choices");
+  const asking = document.getElementById("ask");
+  const closeAsk = () => {
+    asking.replaceChildren();
+    asking.hidden = true;
+    chooser.hidden = false;
+  };
+  // A note is named before it is saved. Closing the popup instead saves nothing.
+  const askName = () => {
+    const { form, focus } = askForm({
+      name: defaultName(tab),
+      onSave: (answer) => { closeAsk(); run("general", answer); },
+      onCancel: () => { closeAsk(); choices.general.focus(); },
+    });
+    say();
+    asking.replaceChildren(form);
+    asking.hidden = false;
+    chooser.hidden = true;
+    focus();
+  };
+  const run = async (mode, answer = {}) => {
     disableChoices(true);
     // The existing file access prompt is only for a downloaded file. A live blob needs no grant.
     const files = tab.url?.startsWith(THIS_COMPUTER) ? chrome.permissions.request({ origins: [`${THIS_COMPUTER}/*`] }).catch(() => false) : null;
     const opened = mode === "medical" ? openPanel(tab).then(() => true, () => false) : null;
     await files;
-    chrome.runtime.sendMessage({ action: "save", mode, tabId: tab.id, url: tab.url, title: tab.title }).catch(() => {
+    chrome.runtime.sendMessage(saveMessage({ mode, url: tab.url, title: tab.title }, tab.id, answer)).catch(() => {
       disableChoices(false);
       say(element("p", "notice error", "Kaal couldn't start the save. Open the toolbar menu again and try again."));
     });
     if (opened && await opened) window.close();
   };
-  for (const [mode, button] of Object.entries(choices)) {
-    button.hidden = false;
-    button.addEventListener("click", run(mode));
-  }
+  choices.medical.addEventListener("click", () => run("medical"));
+  choices.general.addEventListener("click", askName);
+  for (const button of Object.values(choices)) button.hidden = false;
 
   const key = stateKey(tab.id);
   show(session[key], tab, server);

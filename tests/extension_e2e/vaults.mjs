@@ -1,7 +1,7 @@
 // Someone who belongs to several vaults: the extension is let into all of them when it is
 // connected, the popup says where a save goes and lets them change it, and Kaal's web app shows
 // which vault is open and is not moved by a link. tests/test_extension_e2e.py checks what this prints.
-import { Browser, Page, wait, until } from "./cdp.mjs";
+import { Browser, Page, wait, until, saveAsNote } from "./cdp.mjs";
 
 const { E2E_KAAL: KAAL, E2E_SITE: SITE, E2E_DEBUG_PORT: debugPort, E2E_EXTENSION_ID: extensionId, E2E_LOGIN: login, E2E_PASSWORD: password } = process.env;
 const browser = new Browser(Number(debugPort));
@@ -56,14 +56,14 @@ out.notesLink = (await popup.page.run("(() => { const a = document.getElementByI
 const saved = (vault) => until(() => sw.run(`chrome.storage.session.get("tab:${tabId}").then(s => { const v = s["tab:${tabId}"]; return v && v.stage !== "saving" && v.vault === ${JSON.stringify(vault)} ? v : null; })`), "the save", 60000);
 const said = () => until(() => popup.page.run("(() => { const n = document.querySelector('#status .notice'); return n && n.textContent.startsWith('Saved') ? { text: n.textContent, link: document.querySelector('#status a').href } : null; })()"), "the popup's answer");
 
-await popup.page.click("#regular");
+await saveAsNote(popup.page);
 const one = await saved(first.id);
 out.firstSave = { stage: one.stage, ...(await said()), here: await held(one.noteId, first.id), there: await held(one.noteId, second.id), unnamed: await held(one.noteId, "") };
 
 await choose(popup.page, "#vault", second.id);
 await until(() => sw.run(`chrome.storage.local.get("vault").then((s) => s.vault === ${JSON.stringify(second.id)})`), "the choice to be kept");
 await until(() => popup.page.run("!document.getElementById('regular').disabled"), "the button");
-await popup.page.click("#regular");
+await saveAsNote(popup.page);
 const two = await saved(second.id);
 const answer = await until(async () => { const now = await said(); return now.text.includes(second.name) ? now : null; }, "the second answer");
 out.secondSave = { stage: two.stage, ...answer, here: await held(two.noteId, second.id), there: await held(two.noteId, first.id) };

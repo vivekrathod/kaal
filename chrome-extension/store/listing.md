@@ -64,10 +64,11 @@ Kaal for Chrome saves what you are looking at to your own Kaal server: a private
 
 CHOOSE WHAT TO SAVE
 Click the Kaal icon and choose "Save as medical receipt" or "Save as regular note". Opening the popup doesn't save anything.
+• A note is named before it is saved: the page's title is filled in, so press Enter to keep it or type your own.
 • A web page is kept as a PDF, printed by Chrome from the tab you are looking at, so a page behind a sign-in is saved as you see it.
 • A PDF, or a file you link to, is kept exactly as it is.
 • Right-click a page, a link or selected text for the same choices.
-• Keyboard: Alt+Shift+K opens Kaal, Alt+Shift+S saves the page.
+• Keyboard: Alt+Shift+K opens Kaal. Alt+Shift+S, then Enter, saves the page.
 
 MEDICAL RECEIPTS, CHECKED ON THE SPOT
 Saving a medical receipt opens Chrome's side panel beside the page, with the values Kaal read (amount, dates, patient, provider, insurer) and the line of the receipt each came from. "Looks right" marks it reviewed; "Save for later" leaves it to check another time. The number on the icon is how many receipts are waiting.
@@ -99,7 +100,7 @@ English.
 | Field | File |
 |---|---|
 | Store icon (128 x 128) | `chrome-extension/icons/icon-128.png` |
-| Screenshot 1 (1280 x 800) | `1-save-in-one-click.png`: the popup on an ordinary page, about to save it as a note |
+| Screenshot 1 (1280 x 800) | `1-name-a-note.png`: the popup on an ordinary page, about to save it as a note, with its name filled in |
 | Screenshot 2 | `2-web-notes.png`: the notes, the web app's first screen |
 | Screenshot 3 | `3-web-note.png`: a note, with a table and a PDF, in the web app |
 | Screenshot 4 | `4-check-a-receipt.png`: a medical receipt checked in the side panel beside the page it came from |
@@ -139,13 +140,13 @@ To know which page the user means when they click the toolbar button, a right-cl
 **alarms**
 
 ```text
-Every ten minutes, asks the user's own Kaal server how many receipts are waiting to be checked, to show that number on the toolbar icon, and for the host names of the sites that receipts in the user's vault were saved from, so that the separate direct-save keyboard shortcut can distinguish sites, and for the names of the user's vaults there, so that the popup can say where a save goes.
+Every ten minutes, asks the user's own Kaal server how many receipts are waiting to be checked, to show that number on the toolbar icon, and for the host names of the sites that receipts in the user's vault were saved from, so that the Alt+Shift+S keyboard shortcut can tell those sites from others, and for the names of the user's vaults there, so that the popup can say where a save goes.
 ```
 
 **contextMenus**
 
 ```text
-Adds two right-click entries, "Save to Kaal" and "Save as medical receipt", for a page, a link or selected text.
+Adds two right-click entries: "Save to Kaal…" for a page, a link or selected text, and "Save as medical receipt" for a page or a link.
 ```
 
 **debugger**
@@ -163,13 +164,13 @@ Used for one thing: the "Connect with my Kaal sign-in" button on the settings pa
 **sidePanel**
 
 ```text
-After the user saves a medical receipt, shows Kaal's review screen in the side panel beside the page it came from, so the values read from it can be checked against the page.
+After the user saves a medical receipt, shows Kaal's review screen in the side panel beside the page it came from, so the values read from it can be checked against the page. When a save is started with the keyboard shortcut or a right-click entry, the side panel asks for the note's name and says how the save went.
 ```
 
 **storage**
 
 ```text
-Keeps, on this computer, the address of the user's Kaal server, the token that server gave the extension (or one the user pasted), the names of the user's vaults on that server and the one they chose to save into, the host names of the sites that receipts in their vault were saved from (the ones saved here, and the list their server gives), and the progress of a save under way (session storage, cleared when Chrome closes).
+Keeps, on this computer, the address of the user's Kaal server, the token that server gave the extension (or one the user pasted), the names of the user's vaults on that server and the one they chose to save into, the host names of the sites that receipts in their vault were saved from (the ones saved here, and the list their server gives), and the progress of a save being asked about or under way: the page's address and title, the note's name and any text selected (session storage, cleared when Chrome closes).
 ```
 
 **Host permission (optional_host_permissions)**
@@ -238,8 +239,8 @@ reviewer's password: the `KAAL_DEMO_PASSWORD` line of
 ```text
 Kaal for Chrome needs a Kaal server. Use our demo server, which holds only made-up data.
 1. Open the extension's Settings (the button in its popup). Type the address DEMO-ADDRESS and press "Connect with my Kaal sign-in". The demo server's sign-in page opens in a window: sign in with the name reviewer and the password DEMO-PASSWORD, then press Allow. (If the window shows Allow at once because this browser was signed in to the demo server earlier, it asks for the same password before Allow.) The settings page says "Connected as …". (The identity permission is used only for this window.)
-2. Open any web page and click the Kaal icon, then "Save to Kaal". Chrome shows its debugging bar for a moment while the page is printed to a PDF. The popup says "Saved to Kaal." with a link to the note.
-3. To try a receipt: open a page with a receipt or invoice on it (any page will do), click the Kaal icon, then "Save as a medical receipt instead". The side panel opens with what Kaal read; press "Looks right" or "Save for later".
+2. Open any web page and click the Kaal icon, then "Save as regular note". The popup asks for the note's name, with the page's title filled in: press Enter. Chrome shows its debugging bar for a moment while the page is printed to a PDF. The popup says "Saved to Kaal." with a link to the note.
+3. To try a receipt: open a page with a receipt or invoice on it (any page will do), click the Kaal icon, then "Save as medical receipt". The side panel opens with what Kaal read; press "Looks right" or "Save for later".
 4. To see everything saved: open DEMO-ADDRESS in a tab and, if it asks, sign in with the same name and password.
 ```
 
