@@ -1,8 +1,8 @@
 // Decisions that need no browser, kept apart so they can be tested on their own.
 
 export const MODES = Object.freeze({
-  general: Object.freeze({ label: "Save to Kaal", saving: "Saving to Kaal…", done: "Saved to Kaal" }),
-  medical: Object.freeze({ label: "Save receipt", saving: "Saving the receipt…", done: "Receipt saved" }),
+  general: Object.freeze({ saving: "Saving to Kaal…" }),
+  medical: Object.freeze({ saving: "Saving the receipt…" }),
 });
 
 // Where Kaal is: https anywhere, plain http only on this computer.
@@ -34,8 +34,7 @@ export function hostOf(address) {
   }
 }
 
-// What the one main button does on this page: a receipt on a site receipts
-// have been saved from before, an ordinary save everywhere else.
+// The separate direct-save keyboard shortcut still uses the last known receipt sites.
 export function chooseMode(address, receiptSites) {
   const host = hostOf(address);
   return host && (receiptSites || []).includes(host) ? "medical" : "general";

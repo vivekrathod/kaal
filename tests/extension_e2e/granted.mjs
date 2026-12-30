@@ -25,8 +25,8 @@ await browser.newTab(`${SITE}/stubborn.pdf`);
 await wait(800);
 const tabId = await sw.run("chrome.tabs.query({}).then(tabs => Math.max(...tabs.map(tab => tab.id)))");
 const popup = await browser.newTab(`${EXT}/popup.html?tab=${tabId}&url=${encodeURIComponent(`${SITE}/stubborn.pdf`)}&title=${encodeURIComponent("Stubborn statement")}`);
-await until(() => popup.page.run("!document.getElementById('primary').hidden"), "popup buttons");
-await popup.page.click("#primary");
+await until(() => popup.page.run("!document.getElementById('regular').hidden"), "popup buttons");
+await popup.page.click("#regular");
 const state = await until(() => sw.run(`chrome.storage.session.get("tab:${tabId}").then(s => { const v = s["tab:${tabId}"]; return v && v.stage !== "saving" ? v : null; })`), "the save", 60000);
 out.state = { stage: state.stage, mode: state.mode, site: state.site || null, message: state.message || null };
 if (state.noteId) {

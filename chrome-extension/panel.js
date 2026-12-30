@@ -72,7 +72,7 @@ async function render() {
       h("div", { class: "actions" },
         state.settings
           ? h("button", { type: "button", class: "button primary", onClick: () => chrome.runtime.openOptionsPage() }, "Open settings")
-          : h("button", { type: "button", class: "button primary", onClick: again }, "Try again"),
+          : !state.noRetry ? h("button", { type: "button", class: "button primary", onClick: again }, "Try again") : null,
         allow));
     return;
   }

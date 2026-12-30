@@ -5,9 +5,9 @@ medical receipt beside the page it came from.
 
 ## What it does
 
-- **One main button.** Click the Kaal icon. The button says **Save to Kaal**,
-  or **Save receipt** on a site you have saved receipts from before. The other
-  choice is a link underneath.
+- **Choose what to save.** Click the Kaal icon and pick **Save as medical
+  receipt** or **Save as regular note**. Neither is selected by default and
+  opening the popup does not save anything.
 - **A web page is kept as a PDF**, printed by Chrome from the tab you are
   looking at, so a page behind a sign-in is saved as you see it: with the
   styles it has on the screen, not the site's print version, and on paper as
@@ -22,11 +22,11 @@ medical receipt beside the page it came from.
   text you selected) and "Save as medical receipt".
 - **The number on the icon** is how many receipts are waiting to be checked.
   The popup links to them in the web app.
-- **Receipt sites follow you.** The sites you have saved receipts from are
-  remembered by this browser and also learnt from the server, so a new browser
-  profile offers "Save receipt" first on them straight away.
-- **Keyboard:** Alt+Shift+K opens the popup, Alt+Shift+S saves the page with
-  the main button's choice. Change them at `chrome://extensions/shortcuts`.
+- **Receipt sites are remembered** only for the separate legacy direct-save
+  keyboard shortcut; they do not select a toolbar choice.
+- **Keyboard:** Alt+Shift+K opens the same chooser. The separate Alt+Shift+S
+  direct-save shortcut uses the remembered site; remove its binding at
+  `chrome://extensions/shortcuts` if you always want the chooser.
 
 Notes, totals, the Trash and settings are in Kaal's web app.
 
@@ -125,6 +125,12 @@ The popup or the side panel says what happened and what to do. The common ones:
   if you pressed Reload, so do not use it on a page that followed a payment
   or an order. Or download the PDF with the arrow at its top right, open the
   downloaded file in Chrome and save that.
+- **A live `blob:` PDF** is read only from the exact tab you chose, using the
+  original bytes the PDF document can still read. There is no new Chrome grant,
+  no reload and no printing. If Chrome cannot read the original (or it exceeds
+  the 16 MiB direct blob limit), use the viewer’s **Download** button (not Print),
+  then use the arrow beside **New note** in Kaal’s web app and choose **Medical
+  receipt** or **Files as a note**. This import does not need file URL access.
 - **A file on this computer** (a PDF opened from a folder, at a `file://`
   address) is saved as the file it is. A copy of the extension from the Chrome
   Web Store may not read files until you allow it: right-click the Kaal icon,

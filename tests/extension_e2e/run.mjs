@@ -61,9 +61,9 @@ const tabId = await newestTab();
 out.hostAccess = await sw.run("chrome.permissions.getAll().then(all => all.origins)");
 const before = (await api("/v1/library/notes?limit=1")).meta.total;
 ({ target, page } = await browser.newTab(popupFor(tabId, `${SITE}/receipt.html`, "Lakeside Dental - Payment receipt")));
-await until(() => page.run("!document.getElementById('primary').hidden"), "popup buttons");
-out.popupFirst = await page.run("[document.getElementById('primary').textContent, document.getElementById('secondary').textContent]");
-await page.click("#primary");
+await until(() => page.run("!document.getElementById('regular').hidden"), "popup buttons");
+out.popupFirst = await page.run("[document.getElementById('medical').textContent, document.getElementById('regular').textContent]");
+await page.click("#regular");
 out.generalSaved = await until(() => page.run("(() => { const t = document.getElementById('status').textContent; return /Saved|went wrong|couldn|Kaal/.test(t) && !/Saving/.test(t) ? t : ''; })()"), "general save", 60000);
 out.generalLink = await page.run("(document.querySelector('#status a') || {}).href || ''").then((href) => href.replace(/[0-9a-f]{12}$/, "ID"));
 out.notesAdded = (await api("/v1/library/notes?limit=1")).meta.total - before;
@@ -72,7 +72,7 @@ out.badgeAfterGeneral = await sw.run(`chrome.action.getBadgeText({ tabId: ${tabI
 step("4");
 // 4. The same page saved as a medical receipt (a real click, so the side panel may open).
 const receiptsBefore = (await api("/v1/medical/receipts?limit=1")).meta.total;
-await page.click("#secondary");
+await page.click("#medical");
 const state = await until(() => sw.run(`chrome.storage.session.get("tab:${tabId}").then(s => { const v = s["tab:${tabId}"]; return v && v.stage !== "saving" && v.mode === "medical" ? v : null; })`), "receipt save", 90000);
 out.receiptState = { stage: state.stage, mode: state.mode, hasId: /^[0-9a-f]{12}$/.test(state.noteId || ""), message: state.message };
 out.receiptsAdded = (await api("/v1/medical/receipts?limit=1")).meta.total - receiptsBefore;
@@ -106,16 +106,16 @@ await browser.closeTab(panel.target.id);
 step("6");
 // 6. The popup now offers the receipt first on this site, and a PDF tab is fetched, not printed.
 ({ target, page } = await browser.newTab(popupFor(tabId, `${SITE}/receipt.html`, "Lakeside Dental - Payment receipt")));
-await until(() => page.run("!document.getElementById('primary').hidden"), "popup buttons");
-out.popupSecond = await page.run("[document.getElementById('primary').textContent, document.getElementById('secondary').textContent, document.getElementById('waiting').textContent]");
+await until(() => page.run("!document.getElementById('regular').hidden"), "popup buttons");
+out.popupSecond = await page.run("[document.getElementById('medical').textContent, document.getElementById('regular').textContent, document.getElementById('waiting').textContent]");
 await browser.closeTab(target.id);
 const pdfTab = await browser.newTab(`${SITE}/statement.pdf`);
 await wait(1500);
 const pdfId = await newestTab();
 if (pdfId) {
   ({ target, page } = await browser.newTab(popupFor(pdfId, `${SITE}/statement.pdf`, "Made-up statement")));
-  await until(() => page.run("!document.getElementById('primary').hidden"), "popup buttons");
-  await page.click("#primary");
+  await until(() => page.run("!document.getElementById('regular').hidden"), "popup buttons");
+  await page.click("#medical");
   const pdfState = await until(() => sw.run(`chrome.storage.session.get("tab:${pdfId}").then(s => { const v = s["tab:${pdfId}"]; return v && v.stage !== "saving" ? v : null; })`), "pdf save", 90000);
   out.pdf = { stage: pdfState.stage, message: pdfState.message };
   if (pdfState.noteId) {
@@ -134,8 +134,8 @@ await browser.newTab(`${SITE}/locked.pdf`);
 await wait(800);
 const lockedId = await newestTab();
 ({ target, page } = await browser.newTab(popupFor(lockedId, `${SITE}/locked.pdf`, "Locked statement")));
-await until(() => page.run("!document.getElementById('primary').hidden"), "popup buttons");
-await page.click("#primary");
+await until(() => page.run("!document.getElementById('regular').hidden"), "popup buttons");
+await page.click("#medical");
 const lockedState = await until(() => sw.run(`chrome.storage.session.get("tab:${lockedId}").then(s => { const v = s["tab:${lockedId}"]; return v && v.stage !== "saving" ? v : null; })`), "locked save", 60000);
 await browser.closeTab(target.id).catch(() => {});
 const lockedPanel = await browser.newTab(`${EXT}/panel.html?tab=${lockedId}`);

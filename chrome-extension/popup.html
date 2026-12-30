@@ -17,8 +17,11 @@
   </div>
   <div id="update" hidden></div>
   <div id="where" class="where" hidden></div>
-  <button id="primary" type="button" class="button primary" hidden></button>
-  <button id="secondary" type="button" class="link" hidden></button>
+  <div class="capture-choices" role="group" aria-label="Save this tab as">
+    <button id="medical" type="button" class="button" hidden>Save as medical receipt</button>
+    <button id="regular" type="button" class="button" hidden>Save as regular note</button>
+  </div>
+  <button id="primary" type="button" class="button primary" hidden>Connect to Kaal</button>
   <div id="status" role="status" aria-live="polite"></div>
   <a id="waiting" class="waiting" target="_blank" rel="noopener" hidden></a>
   <script type="module" src="popup.js"></script>

@@ -1,5 +1,6 @@
 // A PDF opened from this computer (a file:// address) is saved like any other.
 // tests/test_extension_e2e.py checks what this prints.
+import { pathToFileURL } from "node:url";
 import { Browser, Page, wait, until } from "./cdp.mjs";
 
 const { E2E_KAAL: KAAL, E2E_TOKEN: token, E2E_DEBUG_PORT: debugPort, E2E_EXTENSION_ID: extensionId, E2E_LOCAL_FILE: local } = process.env;
@@ -18,18 +19,18 @@ const sw = await new Page(worker.webSocketDebuggerUrl).open();
 await browser.closeTab(settings.target.id);
 out.fileAccess = await sw.run("chrome.extension.isAllowedFileSchemeAccess()");
 
-const address = `file://${local}`;
+const address = pathToFileURL(local).href;
 await browser.newTab(address);
 await wait(800);
 const tabId = await sw.run("chrome.tabs.query({}).then(tabs => Math.max(...tabs.map(tab => tab.id)))");
 const popup = await browser.newTab(`${EXT}/popup.html?tab=${tabId}&url=${encodeURIComponent(address)}&title=${encodeURIComponent("Statement on this computer")}`);
-await until(() => popup.page.run("!document.getElementById('primary').hidden"), "popup buttons");
+await until(() => popup.page.run("!document.getElementById('regular').hidden"), "popup buttons");
 const settled = () => until(() => sw.run(`chrome.storage.session.get("tab:${tabId}").then(s => { const v = s["tab:${tabId}"]; return v && v.stage !== "saving" ? v : null; })`), "the save", 60000);
 // The first time, the extension holds no access to this computer's files. It asks Chrome as part
 // of the save, and Chrome grants it without a question of its own. Where Chrome would not take the
 // click as the person's, the popup offers a button that asks again.
 out.heldBefore = await sw.run(`chrome.permissions.contains({ origins: ["file:///*"] })`);
-await popup.page.click("#primary");
+await popup.page.click("#regular");
 let state = await settled();
 out.first = { stage: state.stage, message: state.message || null, site: state.site || null };
 if (state.stage === "error" && state.site === "file://") {

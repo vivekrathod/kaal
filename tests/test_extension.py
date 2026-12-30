@@ -94,7 +94,8 @@ def test_every_request_the_worker_makes_is_in_the_published_api():
     # The worker's only requests are to Kaal; a site's file is read through the tab, not fetched with the person's sign-in.
     assert "Network.loadNetworkResource" in worker and "sender.id !== chrome.runtime.id" in worker
     # The only other request, a file fetched with the person's sign-in, happens after a check that they gave access to that site.
-    assert worker.count("fetch(") == 2 and worker.count('credentials: "include"') == 1
+    # Two worker fetches plus the fixed, same-document blob read inside the selected tab.
+    assert worker.count("fetch(") == 3 and "fetch(location.href," in worker and worker.count('credentials: "include"') == 1
     direct = worker[worker.index("async function fileFrom("):worker.index("function pageAsFile")]
     assert direct.index("chrome.permissions.contains({ origins: [`${site}/*`] })") < direct.index("fetchDirectly(address, title)")
     # A file on this computer cannot be read through a tab at all: the worker reads it itself, after
@@ -102,7 +103,7 @@ def test_every_request_the_worker_makes_is_in_the_published_api():
     local = worker[worker.index("async function fileFromComputer("):worker.index("async function fileFrom(")]
     assert local.index("chrome.extension.isAllowedFileSchemeAccess()") < local.index("chrome.permissions.contains({ origins: [`${THIS_COMPUTER}/*`] })") < local.index("fetchDirectly(address, title)")
     assert worker.count("fetchDirectly(") == 3  # its definition and those two guarded calls
-    assert 'if (page.url.startsWith("file:")) return fileFromComputer(page.url, page.title);' in worker
+    assert "return fileFromComputer(page.url, page.title);" in worker
     # Access is asked for by the person pressing a button, for the one site named in the failure;
     # the popup also asks for this computer's files in the click that saves one.
     for page in ("panel.js", "popup.js"):
@@ -126,7 +127,7 @@ def test_an_update_waiting_in_the_folder_is_offered_and_never_applied_by_itself(
         text = (EXT / name).read_text()
         assert "runtime.reload" not in text and "finishUpdate" not in text, name
     # The one thing loaded again is a tab, by the debugger, when the person presses the button for it.
-    assert (EXT / "background.js").read_text().count("reload") == 1 and 'await command("Page.reload");' in (EXT / "background.js").read_text()
+    assert (EXT / "background.js").read_text().count('command("Page.reload"') == 1 and 'await command("Page.reload");' in (EXT / "background.js").read_text()
 
 
 def test_right_click_has_two_entries_and_the_panel_opens_with_the_click():
@@ -262,7 +263,7 @@ def test_what_was_read_for_a_tab_is_checked_before_it_is_kept():
     inside = rest[rest.index("await pdfInside(command)"):]
     assert inside.index("if (file && await isPdf(file)) return file;") < inside.index("return printPage(command, page);")
     assert 'child.frame.mimeType === "application/pdf"' in worker and "inside.length === 1 ? inside[0]" in worker
-    assert "return withDebugger(page, (command) => tabAsFile(command, page, again));" in worker
+    assert "isBlob(frame.url) ? await originalBlobPdf(command, frame, mode) : await tabAsFile(command, page, again)" in worker
 
 
 

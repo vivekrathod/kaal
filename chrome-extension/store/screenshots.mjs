@@ -83,7 +83,7 @@ const newestTab = () => sw.run("chrome.tabs.query({}).then((tabs) => Math.max(..
 const popupOn = async (tab, address, title) => {
   ({ target, page } = await open(`${EXT}/popup.html?tab=${tab}&url=${encodeURIComponent(address)}&title=${encodeURIComponent(title)}`));
   await sized(page, 348, 400);
-  await until(() => page.run("!document.getElementById('primary').hidden && !document.getElementById('waiting').hidden"), "the popup's button");
+  await until(() => page.run("!document.getElementById('medical').hidden && !document.getElementById('waiting').hidden"), "the popup's button");
 };
 
 step("an ordinary page, and the popup on it");
@@ -91,9 +91,10 @@ const article = await open(`${SITE}/article`);
 await sized(article.page, 1280, 800);
 const articleWide = await shoot(article.page);
 await article.page.send("Emulation.clearDeviceMetricsOverride");
-await popupOn(await newestTab(), "https://guides.example.org/heating/how-to-bleed-a-radiator", "How to bleed a radiator - Hearthside Guides");
-const popupSays = await page.run("document.getElementById('primary').textContent");
-if (popupSays !== "Save to Kaal") throw new Error(`on an ordinary page the popup's button says “${popupSays}”`);
+const articleId = await newestTab();
+await popupOn(articleId, `${SITE}/article`, "How to bleed a radiator - Hearthside Guides");
+const popupSays = await page.run("[...document.querySelectorAll('.capture-choices button')].map(b => b.textContent).join(' / ')");
+if (popupSays !== "Save as medical receipt / Save as regular note") throw new Error(`unexpected chooser: ${popupSays}`);
 const popupHeight = await page.run("Math.ceil(document.body.getBoundingClientRect().height)");
 const popup = await shoot(page, { x: 0, y: 0, width: 348, height: popupHeight });
 await browser.closeTab(target.id);
@@ -106,9 +107,8 @@ await portal.page.send("Emulation.clearDeviceMetricsOverride");
 const tabId = await newestTab();
 
 step("saving the receipt");
-// The portal's own address is one of the sites receipts were saved from before, so the button saves a receipt.
-await popupOn(tabId, "https://portal.example.org/billing/receipts/G-20931", "Greenway Family Clinic - Payment receipt");
-await page.click("#primary");
+await popupOn(tabId, `${SITE}/portal`, "Greenway Family Clinic - Payment receipt");
+await page.click("#medical");
 await until(() => sw.run(`chrome.storage.session.get("tab:${tabId}").then((s) => { const v = s["tab:${tabId}"]; return v && v.stage === "review"; })`), "the receipt to be saved", 90000);
 await browser.closeTab(target.id);
 

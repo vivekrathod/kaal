@@ -3229,7 +3229,15 @@ def create_app(settings: Settings) -> FastAPI:
 
 def openapi_spec(app: FastAPI) -> dict[str, Any]:
     spec = app.openapi()
-    spec.setdefault("components", {})["securitySchemes"] = {"bearer": {"type": "http", "scheme": "bearer"}}
+    components = spec.setdefault("components", {})
+    # Some FastAPI versions also emit the legacy OpenAPI 3.0 binary format.
+    # Keep the 3.1 upload schema stable when it already declares its media type.
+    for name, schema in components.get("schemas", {}).items():
+        if name.startswith("Body_"):
+            upload = schema.get("properties", {}).get("file", {})
+            if upload.get("contentMediaType") == "application/octet-stream" and upload.get("format") == "binary":
+                del upload["format"]
+    components["securitySchemes"] = {"bearer": {"type": "http", "scheme": "bearer"}}
     spec["security"] = [{"bearer": []}]
     return spec
 

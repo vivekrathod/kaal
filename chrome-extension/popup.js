@@ -1,11 +1,11 @@
-// The popup: one button for the likely thing to do with this page, the other
-// choice as a link beneath it, and what happened to the last save.
+// The toolbar only opens the chooser; a separate click selects what to save.
 
-import { MODES, chooseMode, isProtectedPage, stateKey, accessAsk, THIS_COMPUTER, LOAD_AGAIN, savingInto, canSaveInto, inKaal, savedLine } from "./lib.js";
+import { MODES, isProtectedPage, stateKey, accessAsk, THIS_COMPUTER, LOAD_AGAIN, savingInto, canSaveInto, inKaal, savedLine } from "./lib.js";
 import { updateWaiting, finishUpdate } from "./fresh.js";
 
 const primary = document.getElementById("primary");
-const secondary = document.getElementById("secondary");
+const choices = { medical: document.getElementById("medical"), general: document.getElementById("regular") };
+const disableChoices = (disabled) => Object.values(choices).forEach((button) => { button.disabled = disabled; });
 const status = document.getElementById("status");
 const waiting = document.getElementById("waiting");
 
@@ -123,8 +123,8 @@ async function offerUpdate() {
 async function start() {
   offerUpdate();
   document.getElementById("settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
-  const [{ server = "", token = "", receiptSites = [], ...chosen }, tab] = await Promise.all([
-    chrome.storage.local.get(["server", "token", "receiptSites", "vault", "vaults", "home", "elsewhere"]), currentTab()]);
+  const [{ server = "", token = "", ...chosen }, tab] = await Promise.all([
+    chrome.storage.local.get(["server", "token", "vault", "vaults", "home", "elsewhere"]), currentTab()]);
 
   if (!server || !token) {
     primary.textContent = "Connect to Kaal";
@@ -145,45 +145,36 @@ async function start() {
   });
   chrome.runtime.sendMessage({ action: "count" }).catch(() => {});
 
-  if (!tab || isProtectedPage(tab.url)) {
+  if (!tab || (tab.url && !tab.url.startsWith("blob:") && isProtectedPage(tab.url))) {
     say(element("p", "hint", "Chrome doesn't let extensions save this kind of page. Open the page you want to keep."));
     return;
   }
 
-  const likely = chooseMode(tab.url, receiptSites);
-  const other = likely === "medical" ? "general" : "medical";
-  primary.textContent = MODES[likely].label;
-  secondary.textContent = other === "medical" ? "Save as a medical receipt instead" : "Save as an ordinary page instead";
-  primary.hidden = false;
-  secondary.hidden = false;
-
   const run = (mode) => async () => {
-    primary.disabled = true;
-    secondary.disabled = true;
-    // A file on this computer is read by the extension itself, which needs Chrome's leave for
-    // file addresses. It is asked for here, in the click itself (Chrome takes a request only
-    // from one), and granted without a question where the person has turned on "Allow access
-    // to file URLs". Both this and the panel are started before either is waited for.
-    const files = tab.url.startsWith(THIS_COMPUTER) ? chrome.permissions.request({ origins: [`${THIS_COMPUTER}/*`] }).catch(() => false) : null;
-    // The receipt is checked in the side panel, beside the page it came from.
-    const opened = mode === "medical" ? openPanel(tab).catch(() => false) : null;
+    disableChoices(true);
+    // The existing file access prompt is only for a downloaded file. A live blob needs no grant.
+    const files = tab.url?.startsWith(THIS_COMPUTER) ? chrome.permissions.request({ origins: [`${THIS_COMPUTER}/*`] }).catch(() => false) : null;
+    const opened = mode === "medical" ? openPanel(tab).then(() => true, () => false) : null;
     await files;
-    chrome.runtime.sendMessage({ action: "save", mode, tabId: tab.id, url: tab.url, title: tab.title }).catch(() => {});
-    if (opened && (await opened) !== false) window.close();
+    chrome.runtime.sendMessage({ action: "save", mode, tabId: tab.id, url: tab.url, title: tab.title }).catch(() => {
+      disableChoices(false);
+      say(element("p", "notice error", "Kaal couldn't start the save. Open the toolbar menu again and try again."));
+    });
+    if (opened && await opened) window.close();
   };
-  primary.addEventListener("click", run(likely));
-  secondary.addEventListener("click", run(other));
+  for (const [mode, button] of Object.entries(choices)) {
+    button.hidden = false;
+    button.addEventListener("click", run(mode));
+  }
 
   const key = stateKey(tab.id);
   show(session[key], tab, server);
+  disableChoices(session[key]?.stage === "saving");
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "session" || !changes[key]) return;
     const state = changes[key].newValue;
     show(state, tab, server);
-    if (!state || state.stage !== "saving") {
-      primary.disabled = false;
-      secondary.disabled = false;
-    }
+    disableChoices(state?.stage === "saving");
   });
 }
 

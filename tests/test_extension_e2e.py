@@ -204,8 +204,9 @@ def stage(tmp_path, request):
 
     # --use-mock-keychain: without it every web request waits on a hidden macOS Keychain prompt.
     profile = tempfile.mkdtemp(prefix="kaal-e2e-profile-")
+    visible = variant == "asks" or os.environ.get("KAAL_E2E_ACTION") == "1"
     browser = subprocess.Popen(
-        [BROWSER, f"--user-data-dir={profile}", f"--remote-debugging-port={debug_port}", *([] if variant == "asks" else ["--headless=new"]), "--use-mock-keychain", "--password-store=basic",
+        [BROWSER, f"--user-data-dir={profile}", f"--remote-debugging-port={debug_port}", *([] if visible else ["--headless=new"]), "--use-mock-keychain", "--password-store=basic",
          f"--load-extension={extension}", "--no-first-run", "--no-default-browser-check", "--window-size=1200,900", "about:blank"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -293,6 +294,37 @@ def test_a_site_the_person_allowed_is_fetched_directly_when_the_tab_cannot_read_
     assert out["source"] == f"{stage.site}/stubborn.pdf"
 
 
+def test_toolbar_popup_requires_an_explicit_choice_in_a_real_browser(stage):
+    out = drive(stage, "capture-choice.mjs")
+    assert out["labels"] == ["Save as medical receipt", "Save as regular note"]
+    assert out["sameStyle"] and out["bothVisible"] and not out["hasAutofocus"]
+    assert out["beforeChoice"] == {"notes": 0, "receipts": 0, "hasState": False}
+
+
+@pytest.mark.parametrize("visibility", ["hidden", "known"])
+def test_native_blob_pdf_saves_original_bytes_without_blob_provenance(stage, visibility):
+    out = drive(stage, "blob.mjs", E2E_VISIBILITY=visibility)
+    assert out["viewer"] == {"navigation": True, "mime": "application/pdf"}
+    assert out["exposedWithoutGesture"] is False
+    assert out["reply"]["stage"] == "review" and out["reply"]["mode"] == "medical", out
+    assert not out["reply"]["persistedBlob"]
+    assert out["attachment"] == {"exact": True, "hasBlobProvenance": False, "name": "Original PDF.pdf"}, out
+    assert out["delta"] == [0, 1] and not out["reissued"] and out["hostAccess"] == []
+
+
+@pytest.mark.parametrize("visibility", ["revoked", "stale"])
+def test_unavailable_or_changed_blob_never_writes_a_substitute(stage, visibility):
+    out = drive(stage, "blob.mjs", E2E_VISIBILITY=visibility)
+    assert out["viewer"] == {"navigation": True, "mime": "application/pdf"}
+    assert out["reply"]["stage"] == "error" and not out["reply"]["persistedBlob"], out
+    assert out["delta"] == [0, 0] and not out["reissued"] and out["hostAccess"] == []
+    if visibility == "revoked":
+        assert out["reply"]["fallback"] == "download" and not out["reply"]["again"] and not out["reply"]["site"], out
+        assert "Download" in out["panel"] and "Medical receipt" in out["panel"] and not out["retry"]
+    else:
+        assert "changed" in out["reply"]["message"] and not out["retry"], out
+
+
 def test_connect_save_review_and_close_in_a_real_browser(stage):
     out = drive(stage, "run.mjs")
 
@@ -306,7 +338,7 @@ def test_connect_save_review_and_close_in_a_real_browser(stage):
     assert out["sitesLearnt"] == ["portal.example.org"]  # from the server, host name only
 
     # An ordinary page is saved as a note, from the one main button.
-    assert out["popupFirst"] == ["Save to Kaal", "Save as a medical receipt instead"]
+    assert out["popupFirst"] == ["Save as medical receipt", "Save as regular note"]
     assert out["generalSaved"].startswith("Saved to Kaal.") and out["notesAdded"] == 1 and out["badgeAfterGeneral"] == "OK"
     assert out["generalLink"] == f"{stage.kaal}/#/note/ID"
 
@@ -324,7 +356,7 @@ def test_connect_save_review_and_close_in_a_real_browser(stage):
     assert out["badgeAfterClose"]["tab"] == out["badgeAfterClose"]["all"]
 
     # The site is remembered, and a PDF tab is kept as the file it is.
-    assert out["rememberedSites"] == ["127.0.0.1", "portal.example.org"] and out["popupSecond"][0] == "Save receipt"
+    assert out["rememberedSites"] == ["127.0.0.1", "portal.example.org"] and out["popupSecond"][:2] == out["popupFirst"]
     assert out["pdf"]["stage"] == "review" and out["pdf"]["source"] == f"{stage.site}/statement.pdf" and out["pdf"]["fileName"].endswith(".pdf")
     assert out["pdf"]["size"] == out["pdf"]["sizeOnTheSite"] > 0  # fetched through the tab, byte for byte
 
@@ -448,7 +480,7 @@ def test_a_pdf_opened_from_this_computer_is_saved_as_the_file_it_is(stage, tmp_p
     out = drive(stage, "local.mjs", E2E_LOCAL_FILE=str(local))
     assert out["fileAccess"] is True, "a copy loaded from a folder may read files; one from the store needs the switch turned on"
     assert out["heldBefore"] is False and out["heldAfter"] is True, "access to files is asked for when a file is first saved, not before"
-    assert out["first"]["stage"] == "saved", "one click: the popup asks Chrome for access to files in the click that saves"
+    assert out["first"]["stage"] == "saved", out
     assert out["state"]["stage"] == "saved", out
     assert out["file"]["size"] == stage.pdf_bytes and out["file"]["name"].endswith(".pdf"), "the file itself, byte for byte, not a print of it"
 

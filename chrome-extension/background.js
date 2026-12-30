@@ -111,8 +111,7 @@ async function refreshCount() {
   }
 }
 
-// Sites receipts were saved from, as the server knows them, so that a new
-// browser profile offers "Save receipt" first on them too.
+// Sites receipts were saved from, for the separate direct-save keyboard shortcut.
 async function refreshSites() {
   try {
     const known = await call("GET", "/v1/medical/sources");
@@ -365,11 +364,82 @@ async function tabAsFile(command, page, again) {
   return printPage(command, page);
 }
 
-function pageAsFile(page, again = false) {
-  if (isProtectedPage(page.url)) throw new Problem("Chrome doesn't let extensions save this kind of page.", "Open the page you want to keep and try again.");
+const isBlob = (address) => /^blob:/i.test(address || "");
+const blobFree = (value) => /blob:/i.test(value || "") ? "" : value || "";
+const changedPage = () => Object.assign(new Problem("The tab changed before Kaal could save it.",
+  "Open the Kaal toolbar menu again on the page you want to save."), { noRetry: true });
+const originalUnavailable = (mode) => Object.assign(new Problem("Chrome didn't make the original file available to Kaal.",
+  `If the PDF is still open, use the viewer’s Download button (not Print). In Kaal’s web app, use the arrow next to New note → ${mode === "medical" ? "Medical receipt" : "Files as a note"}, then choose that downloaded PDF.`), { fallback: "download", noRetry: true });
+
+// This fixed expression runs only in the selected tab's top-level blob PDF document. Fetching its
+// own object URL stays within Chrome's normal origin/storage rules. Never read the viewer's inner
+// extension, look for the creator tab, reload the site, or print a substitute. Keep the CDP result
+// bounded (16 MiB before encoding); larger originals can be imported after downloading.
+const READ_BLOB_PDF = `(async () => {
+  if (location.protocol !== 'blob:' || document.contentType !== 'application/pdf') return null;
+  const response = await fetch(location.href, { signal: AbortSignal.timeout(15000) });
+  if (!response.ok || !response.body) return null;
+  const reader = response.body.getReader();
+  const limit = 16 * 1024 * 1024;
+  const parts = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > limit) { await reader.cancel(); return null; }
+    for (let i = 0; i < value.length; i += 16384) parts.push(String.fromCharCode(...value.subarray(i, i + 16384)));
+  }
+  return btoa(parts.join(''));
+})()`;
+
+async function topFrame(command) {
+  const { frameTree } = await command("Page.getFrameTree");
+  const { id, loaderId, mimeType, url, urlFragment = "" } = frameTree.frame;
+  return { id, loaderId, mimeType, url: url + urlFragment };
+}
+
+async function originalBlobPdf(command, frame, mode) {
+  try {
+    if (frame.mimeType !== "application/pdf" || !frame.loaderId) throw originalUnavailable(mode);
+    const { result } = await command("Runtime.evaluate", { expression: READ_BLOB_PDF, awaitPromise: true, returnByValue: true });
+    if (typeof result?.value !== "string" || !result.value) throw originalUnavailable(mode);
+    const bytes = Uint8Array.from(atob(result.value), (character) => character.charCodeAt(0));
+    const file = new File([bytes], "Original PDF.pdf", { type: "application/pdf" });
+    if (!(await isPdf(file))) throw originalUnavailable(mode);
+    return file;
+  } catch {
+    throw originalUnavailable(mode);
+  }
+}
+
+async function pageAsFile(page, mode, again = false) {
+  const privateAddress = !page.url || isBlob(page.url);
+  if (!privateAddress && isProtectedPage(page.url)) throw new Problem("Chrome doesn't let extensions save this kind of page.", "Open the page you want to keep and try again.");
   // A file on this computer is kept as it is, and read without the debugger, which cannot read one.
-  if (page.url.startsWith("file:")) return fileFromComputer(page.url, page.title);
-  return withDebugger(page, (command) => tabAsFile(command, page, again));
+  if (page.url?.startsWith("file:")) {
+    const tab = await chrome.tabs.get(page.id).catch(() => null);
+    if (tab?.url !== page.url || tab.pendingUrl) throw changedPage();
+    return fileFromComputer(page.url, page.title);
+  }
+  try {
+    return await withDebugger(page, async (command) => {
+      const frame = await topFrame(command);
+      if (page.url && frame.url !== page.url) throw changedPage();
+      // A withheld address is not permission to read whatever happens to be in a tab. Only the
+      // top-level blob PDF recovery is enabled without a supplied URL; all other pages fail closed.
+      if (!isBlob(frame.url) && !page.url) throw originalUnavailable(mode);
+      const file = isBlob(frame.url) ? await originalBlobPdf(command, frame, mode) : await tabAsFile(command, page, again);
+      if (!again || isBlob(frame.url)) {
+        const latest = await topFrame(command);
+        if (latest.id !== frame.id || latest.loaderId !== frame.loaderId || latest.url !== frame.url) throw changedPage();
+      }
+      return file;
+    });
+  } catch (error) {
+    if (privateAddress && !(error instanceof Problem && error.noRetry)) throw originalUnavailable(mode);
+    throw error;
+  }
 }
 
 const linkAsFile = (page, address) => withDebugger(page, (command) => fileFrom(command, address, page.title));
@@ -381,17 +451,19 @@ async function save(page, mode, { linkUrl = "", selectionText = "", again = fals
   if (!page || !Number.isInteger(page.id)) return;
   // Where this save goes is settled now, for all of it, whatever is chosen while it runs.
   const { vault, vaultName } = await connection();
-  const about = { mode, url: page.url || "", title: page.title || "", linkUrl, vault, vaultName };   // kept so "Try again" can repeat it
+  const resolvedUrl = blobFree(page.url);
+  const title = resolvedUrl ? blobFree(page.title) : "";
+  const about = { mode, url: resolvedUrl, title, linkUrl: blobFree(linkUrl), vault, vaultName };   // kept so "Try again" can repeat it
   await setState(page.id, { stage: "saving", ...about });
   badge(page.id, "…");
-  const source = { source_url: linkUrl || page.url || "", source_title: page.title || "", captured_at: new Date().toISOString() };
+  const source = { source_url: about.linkUrl || resolvedUrl, source_title: title, captured_at: new Date().toISOString() };
   try {
-    if (!page.url) throw new Problem("Chrome didn't tell Kaal which page this is.", "Use the Kaal button in the toolbar, or right-click the page.");
+    if (isBlob(linkUrl) || (linkUrl && (!page.url || isBlob(page.url)))) throw originalUnavailable(mode);
     let saved;
-    if (selectionText.trim() && mode === "general") {
-      saved = await call("POST", "/v1/captures/text", { vault, json: { text: selectionText.slice(0, 100000), title: page.title || "", ...source } });
+    if (selectionText.trim() && mode === "general" && resolvedUrl) {
+      saved = await call("POST", "/v1/captures/text", { vault, json: { text: selectionText.slice(0, 100000), title, ...source } });
     } else {
-      const file = linkUrl ? await linkAsFile(page, linkUrl) : await pageAsFile(page, again);
+      const file = linkUrl ? await linkAsFile(page, linkUrl) : await pageAsFile(page, mode, again);
       const form = new FormData();
       form.append("file", file, file.name);
       for (const [name, value] of Object.entries(source)) form.append(name, value);
@@ -406,7 +478,7 @@ async function save(page, mode, { linkUrl = "", selectionText = "", again = fals
     refreshCount();
   } catch (error) {
     const known = error instanceof Problem;
-    await setState(page.id, { stage: "error", ...about, message: known ? error.message : "Something went wrong while saving.", hint: known ? error.hint : "", settings: known && error.settings, site: (known && error.site) || "", again: Boolean(known && error.again) });
+    await setState(page.id, { stage: "error", ...about, message: known ? error.message : "Something went wrong while saving.", hint: known ? error.hint : "", settings: known && error.settings, site: (known && error.site) || "", again: Boolean(known && error.again), fallback: (known && error.fallback) || "", noRetry: Boolean(known && (error.noRetry || !resolvedUrl)) });
     badge(page.id, "!", false);
   }
 }
@@ -455,7 +527,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (!tab || !tab.id) return;
+  if (!tab || !tab.id || ![MENU_GENERAL, MENU_MEDICAL].includes(info.menuItemId)) return;
   openPanel(tab);
   save(tab, info.menuItemId === MENU_MEDICAL ? "medical" : "general", { linkUrl: info.linkUrl || "", selectionText: info.selectionText || "" });
 });
@@ -471,7 +543,7 @@ chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove(state
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   // Only the extension's own popup, panel and settings page are listened to.
   if (!message || typeof message !== "object" || sender.id !== chrome.runtime.id) return undefined;
-  if (message.action === "save" && MODES[message.mode] && Number.isInteger(message.tabId)) {
+  if (message.action === "save" && Object.hasOwn(MODES, message.mode) && Number.isInteger(message.tabId)) {
     const page = { id: message.tabId, url: typeof message.url === "string" ? message.url : "", title: typeof message.title === "string" ? message.title : "" };
     save(page, message.mode, { linkUrl: typeof message.linkUrl === "string" ? message.linkUrl : "", again: message.again === true }).then(() => respond({ ok: true }), () => respond({ ok: false }));
     return true;

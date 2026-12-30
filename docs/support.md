@@ -183,6 +183,11 @@ Kaal. Kaal for iPhone needs a Kaal server version 0.25.0 or newer.
   sign-in window was closed before Allow was pressed, or the address is
   wrong. The button needs a Kaal server version 0.25.0 or newer; with an
   older one, update the server or paste a token.
+- **"Chrome didn't make the original file available to Kaal":** for a
+  temporary PDF, use the PDF viewer’s Download button (not Print). In the
+  web app, use the arrow next to New note and choose **Medical receipt** or
+  **Files as a note**, then pick the downloaded original. Allow access to
+  file URLs applies to downloaded files opened in Chrome, not to live blobs.
 - **"Chrome wouldn't let Kaal read this page":** the developer tools are open
   on that tab, or it is one of Chrome's own pages.
 - **"This PDF can't be fetched a second time"**: to keep a file, Kaal asks

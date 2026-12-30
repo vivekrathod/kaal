@@ -210,12 +210,14 @@ under Settings → Tokens, where you can revoke it.
 **What a save sends:** the page you are on as a PDF (printed by Chrome from
 that tab), or the PDF or file you are saving, or the text you selected; with
 it, the page's title and address. Kaal keeps the address without the part
-after `?` or `#`, where sites often put session codes.
+after `?` or `#`, where sites often put session codes. For a temporary `blob:`
+PDF it sends the original bytes only after you choose a save type, without
+sending or retaining the temporary address or the viewer title.
 
 **What it keeps in Chrome:** your Kaal's address and token, the names of the
 vaults you belong to and the one you chose to save into, and the names of
 the sites that receipts in your vault were saved from, by you or by anyone
-who shares the vault (so it can offer "Save receipt" there), in this Chrome
+who shares the vault (for the separate direct-save keyboard shortcut), in this Chrome
 profile on this computer; and, while a save is under way, its progress, which
 Chrome forgets when it closes. Every ten minutes it asks your Kaal how many
 receipts are waiting to be checked, for the number on its icon, for that
@@ -231,7 +233,10 @@ extension removes everything it kept.
   from, only while saving, and Chrome shows a bar while it does. Through it,
   the extension asks the page what kind of document it is (one fixed
   expression, `document.contentType`, evaluated in that page), has Chrome
-  print the page, or loads the file and reads it. For a PDF that its site
+  print a web page, or loads the file and reads it. For a temporary `blob:` PDF,
+  a second fixed expression reads that document's own object URL from the
+  selected tab, up to 16 MiB, without reloading it or asking its site again.
+  For a PDF that its site
   will not send a second time, and only if you press "Load it again and
   save", it has Chrome load the tab again and copies the PDF as it arrives;
   the site is asked again, as when you press Reload, and the tab is given
