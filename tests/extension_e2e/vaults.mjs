@@ -73,6 +73,30 @@ const again = await browser.newTab(`${EXT}/popup.html?tab=${tabId}&url=${encodeU
 await until(() => again.page.run("!document.getElementById('where').hidden"), "a second popup");
 out.remembered = await again.page.run("document.getElementById('vault').value") === second.id;
 
+// --- adding to a note: the notes offered are those of the vault saved into
+const add = again.page;
+await until(() => add.run("!document.getElementById('regular').hidden && !document.getElementById('regular').disabled"), "the buttons");
+await choose(add, "#vault", first.id);
+await add.click("#regular");
+await until(() => add.run("document.activeElement.id === 'ask-name'"), "the name to be asked for");
+await add.click("#ask-add");
+const offeredNotes = () => add.run("[...document.querySelectorAll('#ask-found .row-title')].map((row) => row.textContent)");
+await until(async () => (await offeredNotes()).length === 1, "the first vault's note");
+await add.press("Enter");
+await until(() => add.run("!document.getElementById('ask-picked').hidden"), "the note to be picked");
+const pickedHere = await add.run("!document.querySelector('.ask button[type=submit]').disabled");
+await choose(add, "#vault", second.id);
+await until(() => add.run("document.getElementById('ask-picked').hidden"), "the pick to be let go of");
+await until(async () => (await offeredNotes()).length === 1, "the second vault's note");
+out.pickedIn = { here: pickedHere, after: { picked: await add.run("!document.getElementById('ask-picked').hidden"), canSave: await add.run("!document.querySelector('.ask button[type=submit]').disabled"), titles: await offeredNotes() } };
+await add.run("document.getElementById('ask-find').focus(); 1");
+await add.press("Enter");
+await until(() => add.run("document.activeElement.id === 'ask-name'"), "the heading");
+await add.press("Enter");
+const added = await until(() => add.run("(() => { const n = document.querySelector('#status .notice'); return n && n.textContent.startsWith('Added') ? n.textContent : ''; })()"), "the page to be added", 60000);
+const into = await sw.run(`chrome.storage.session.get("tab:${tabId}").then(s => s["tab:${tabId}"])`);
+out.addedThere = { stage: into.stage, same: into.noteId === two.noteId, vault: into.vault === second.id, text: added };
+
 // --- Kaal's web app: the open vault is shown, and a link to another vault does not move the browser
 const web = await browser.newTab(`${KAAL}/#/note/${two.noteId}?vault=${second.id}`);
 win = web.page;

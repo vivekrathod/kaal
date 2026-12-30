@@ -104,6 +104,23 @@ keys("Return");
 const last = await reached(guide.id, ["saved", "error"]);
 out.popupSaved = { stage: last.stage, title: last.noteId && await titleOf(last.noteId), written: added(third, await counts()) };
 
+// 3b. Adding to a note without the mouse: back to "Add to existing", the words, Enter to pick, Enter to save.
+const existing = (await (await fetch(`${KAAL}/v1/library/notes`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ title: "Made-up boiler", body: "First line." }) })).json()).result.note.id;
+await clickPage(guide);
+const withNote = await counts();
+keys("alt+shift+s");
+await asked(guide.id);
+keys("shift+Tab", "space");
+const picker = await panelOf(guide.id);
+await until(() => picker.run("document.hasFocus() && document.activeElement.id === 'ask-find'"), "the search box");
+xdotool("type", "--delay", "40", "boiler");
+await until(() => picker.run("(() => { const rows = document.querySelectorAll('#ask-found [role=option]'); return rows.length === 1 && rows[0].getAttribute('aria-selected') === 'true'; })()"), "the note to be found");
+keys("Return");
+await until(() => picker.run("document.activeElement.id === 'ask-name'"), "the heading");
+keys("Return");
+const joined = await until(async () => { const state = await stateOf(guide.id); return state && ["saved", "error"].includes(state.stage) && state.noteId !== last.noteId ? state : null; }, "the page to be added", 60000);
+out.picked = { stage: joined.stage, same: joined.noteId === existing, written: added(withNote, await counts()), added: (await api(`/v1/library/notes/${existing}`)).result.note.body.includes("## Made-up statement") };
+
 // 4. A temporary PDF, whose address Chrome withholds even from the shortcut: Enter keeps the original.
 const address = await guide.page.run("fetch('/statement.pdf').then(r => r.blob()).then(b => URL.createObjectURL(b))");
 const viewer = await browser.newTab(address);

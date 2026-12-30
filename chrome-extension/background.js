@@ -13,7 +13,7 @@
 // If a file cannot be read through the tab, the panel offers to ask Chrome
 // for access to that one site, and only then is it fetched directly.
 
-import { MODES, chooseMode, rememberSite, mergeSites, siteOf, isBlanketAccess, looksLikePdf, isProtectedPage, fileNameFor, explain, stateKey, THIS_COMPUTER, paperFor, savingInto, isBlob, blobFree, cleanName, defaultName, TAB_CHANGED } from "./lib.js";
+import { MODES, chooseMode, rememberSite, mergeSites, siteOf, isBlanketAccess, looksLikePdf, isProtectedPage, fileNameFor, explain, stateKey, THIS_COMPUTER, paperFor, savingInto, isBlob, blobFree, cleanName, defaultName, TAB_CHANGED, noteInto, explainAdding } from "./lib.js";
 
 const MENU_GENERAL = "kaal-save";
 const MENU_MEDICAL = "kaal-save-receipt";
@@ -37,20 +37,24 @@ async function connection() {
 }
 
 // `vault` is the vault a request means. Left out, it is the one chosen in the popup; "" names
-// none, and the request is then in the vault the token was made in.
-async function call(method, path, { json, form, vault } = {}) {
+// none, and the request is then in the vault the token was made in. `adding` says the request adds
+// to a note, which can fail in ways of its own.
+async function call(method, path, { json, form, vault, adding = false } = {}) {
   const { server, token, vault: chosen } = await connection();
   if (!server || !token) throw new Problem("Kaal isn't connected yet.", "Open the extension's settings, enter Kaal's address and connect with your Kaal sign-in.", true);
   const named = vault === undefined ? chosen : vault;
   const headers = { Authorization: `Bearer ${token}`, Accept: "application/json" };
   if (named) headers["X-Kaal-Vault"] = named;
   if (json !== undefined) headers["Content-Type"] = "application/json";
+  const problem = (status, message) => {
+    const told = (adding && explainAdding(status, message)) || explain(status, message);
+    return Object.assign(new Problem(told.message, told.hint, Boolean(told.settings)), { noRetry: Boolean(told.noRetry), unsure: Boolean(told.unsure) });
+  };
   let response;
   try {
     response = await fetch(server + path, { method, headers, body: json !== undefined ? JSON.stringify(json) : form, credentials: "omit" });
   } catch {
-    const told = explain(0);
-    throw new Problem(told.message, told.hint);
+    throw problem(0);
   }
   let data = null;
   try {
@@ -64,8 +68,7 @@ async function call(method, path, { json, form, vault } = {}) {
       refreshVaults();
       throw new Problem("Kaal wouldn't do that in the vault you chose.", "You may only be allowed to view it, or you no longer belong to it. Choose another vault with the Kaal button, then try again.");
     }
-    const told = explain(response.status, data && data.error);
-    throw new Problem(told.message, told.hint, Boolean(told.settings));
+    throw problem(response.status, (data && data.error) || "");
   }
   return data;
 }
@@ -456,15 +459,17 @@ function save(page, mode, asked) {
   return turn;
 }
 
-// `page` is { id, url, title }: the tab a save was asked for on. `name` is the note's; a receipt has none.
-async function saveNow(page, mode, { linkUrl = "", selectionText = "", again = false, name = "" } = {}) {
-  // Where this save goes is settled now, for all of it, whatever is chosen while it runs.
-  const { vault, vaultName } = await connection();
+// `page` is { id, url, title }: the tab a save was asked for on. `name` is the note's, or the heading
+// in `into`, the note this is added to; a receipt has neither.
+async function saveNow(page, mode, { linkUrl = "", selectionText = "", again = false, name = "", into = null } = {}) {
+  // Where this save goes is settled now, for all of it, whatever is chosen while it runs. A note
+  // picked to add to is in the vault it was found in.
+  const { vault, vaultName } = into || await connection();
   const resolvedUrl = blobFree(page.url);
   const title = resolvedUrl ? blobFree(page.title) : "";
   const about = { mode, url: resolvedUrl, title, linkUrl: blobFree(linkUrl), vault, vaultName };
   // With these, "Try again" repeats the save as it was asked for. They are let go of once it is done.
-  const chosen = mode === "general" ? { name: cleanName(name) || defaultName({ title, url: page.url, linkUrl, selectionText }), selectionText: selectionText.slice(0, SELECTION_LIMIT) } : {};
+  const chosen = mode === "general" ? { name: cleanName(name) || defaultName({ title, url: page.url, linkUrl, selectionText }), selectionText: selectionText.slice(0, SELECTION_LIMIT), into } : {};
   await setState(page.id, { stage: "saving", ...about, ...chosen });
   badge(page.id, "…");
   const source = { source_url: about.linkUrl || resolvedUrl, source_title: title, captured_at: new Date().toISOString() };
@@ -472,25 +477,29 @@ async function saveNow(page, mode, { linkUrl = "", selectionText = "", again = f
     if (isBlob(linkUrl) || (linkUrl && (!page.url || isBlob(page.url)))) throw originalUnavailable(mode);
     let saved;
     if (selectionText.trim() && mode === "general" && resolvedUrl) {
-      saved = await call("POST", "/v1/captures/text", { vault, json: { text: chosen.selectionText, title: chosen.name, ...source } });
+      const json = { text: chosen.selectionText, title: chosen.name, ...source };
+      saved = into ? await call("POST", `/v1/library/notes/${into.id}/captures/text`, { vault, json, adding: true }) : await call("POST", "/v1/captures/text", { vault, json });
     } else {
       const file = linkUrl ? await linkAsFile(page, linkUrl) : await pageAsFile(page, mode, again);
       const form = new FormData();
       form.append("file", file, file.name);
       if (chosen.name) form.append("title", chosen.name);
       for (const [field, value] of Object.entries(source)) form.append(field, value);
-      saved = mode === "medical" ? await call("POST", "/v1/medical/receipts", { vault, form }) : await call("POST", "/v1/captures", { vault, form });
+      if (mode === "medical") saved = await call("POST", "/v1/medical/receipts", { vault, form });
+      else saved = into ? await call("POST", `/v1/library/notes/${into.id}/captures`, { vault, form, adding: true }) : await call("POST", "/v1/captures", { vault, form });
     }
     if (mode === "medical") {
       const { receiptSites = [] } = await chrome.storage.local.get("receiptSites");
       await chrome.storage.local.set({ receiptSites: rememberSite(page.url, receiptSites) });
     }
-    await setState(page.id, { stage: mode === "medical" ? "review" : "saved", ...about, noteId: saved.result.id });
+    await setState(page.id, { stage: mode === "medical" ? "review" : "saved", ...about, noteId: saved.result.id, addedTo: into ? into.title : "" });
     badge(page.id, "OK");
     refreshCount();
   } catch (error) {
     const known = error instanceof Problem;
-    await setState(page.id, { stage: "error", ...about, ...chosen, message: known ? error.message : "Something went wrong while saving.", hint: known ? error.hint : "", settings: known && error.settings, site: (known && error.site) || "", again: Boolean(known && error.again), fallback: (known && error.fallback) || "", noRetry: Boolean(known && (error.noRetry || !resolvedUrl)) });
+    // Where it is not known whether the page was added, the note is there to be looked at.
+    const look = known && error.unsure && into ? { noteId: into.id } : {};
+    await setState(page.id, { stage: "error", ...about, ...chosen, ...look, message: known ? error.message : "Something went wrong while saving.", hint: known ? error.hint : "", settings: known && error.settings, site: (known && error.site) || "", again: Boolean(known && error.again), fallback: (known && error.fallback) || "", noRetry: Boolean(known && (error.noRetry || !resolvedUrl)) });
     badge(page.id, "!", false);
   }
 }
@@ -584,7 +593,10 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message.action === "save" && Object.hasOwn(MODES, message.mode) && Number.isInteger(message.tabId)) {
     const text = (name) => typeof message[name] === "string" ? message[name] : "";
     const page = { id: message.tabId, url: text("url"), title: text("title") };
-    save(page, message.mode, { linkUrl: text("linkUrl"), selectionText: text("selectionText"), name: text("name"), again: message.again === true }).then(() => respond({ ok: true }), () => respond({ ok: false }));
+    const into = noteInto(message.into);
+    // A note that was picked and cannot be read here is not quietly replaced by a new one, and a receipt is added to nothing.
+    if (message.into && !into || into && message.mode === "medical") return undefined;
+    save(page, message.mode, { linkUrl: text("linkUrl"), selectionText: text("selectionText"), name: text("name"), into, again: message.again === true }).then(() => respond({ ok: true }), () => respond({ ok: false }));
     return true;
   }
   if (message.action === "count") {

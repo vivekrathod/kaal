@@ -173,6 +173,14 @@ Kaal. Kaal for iPhone needs a Kaal server version 0.25.0 or newer.
 - **"The tab changed before Kaal could save it":** the tab showed another page
   by the time you pressed Save, so nothing was saved. Start again from the
   page you want.
+- **Adding a page to a note you have:** choose "Save as regular note", then
+  "Add to existing", find the note and pick it. The page goes at its end. The
+  first search after your Kaal was restarted can take a few seconds.
+- **"This Kaal needs updating before it can add to a note":** that needs Kaal
+  server 1.0.0-rc4 or newer. Nothing was saved. Saving a new note still works.
+- **"Kaal may already have added this":** the connection was lost before Kaal
+  answered. Press "Open in Kaal" and look at the end of the note. Save it
+  again only if the page is not there; otherwise it is added twice.
 - **Saving into another of your vaults:** when you belong to more than one,
   the popup says "Saving into" above its button, with the list of your
   vaults. The choice is kept until you change it, and the popup says where

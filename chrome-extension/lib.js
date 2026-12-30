@@ -161,8 +161,41 @@ export function defaultName({ title = "", url = "", linkUrl = "", selectionText 
 // What the worker is sent to save a tab, from what is known of the save (see stateKey): the answer
 // to the question above, or a save that failed, repeated with everything that was chosen for it.
 export function saveMessage(state, tabId, more = {}) {
-  const { mode, url = "", title = "", linkUrl = "", selectionText = "", name = "" } = state;
-  return { action: "save", mode, tabId, url, title, linkUrl, selectionText, name, ...more };
+  const { mode, url = "", title = "", linkUrl = "", selectionText = "", name = "", into = null } = state;
+  return { action: "save", mode, tabId, url, title, linkUrl, selectionText, name, into, ...more };
+}
+
+// --- adding to a note that exists
+
+// The note picked to add to, if that is what this is. Its id becomes part of an address.
+export function noteInto(value) {
+  if (!value || typeof value !== "object" || typeof value.id !== "string" || !/^[0-9a-f]{12}$/.test(value.id)) return null;
+  const text = (name) => typeof value[name] === "string" ? value[name] : "";
+  return { id: value.id, title: text("title"), vault: text("vault"), vaultName: text("vaultName") };
+}
+
+// What is said about a note under its title in the list: when it changed, its files, and where the
+// words looked for were found if not in the title. What the note says is not shown.
+export function noteLine({ updated = "", attachments = [], match = null }) {
+  const day = new Date(updated);
+  const files = attachments.length;
+  const where = { note: "found in the text", file: "found in a file" }[(match || {}).where];
+  return [Number.isNaN(day.getTime()) ? "" : day.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }),
+    files ? `${files} file${files === 1 ? "" : "s"}` : "", where].filter(Boolean).join(" · ");
+}
+
+// What adding to a note can run into that saving a new one cannot. Null for everything else.
+export function explainAdding(status, serverMessage = "") {
+  // No answer from Kaal itself, only a dropped connection or whatever stands in front of it.
+  if (status === 0 || (status >= 502 && !serverMessage)) {
+    return { message: "Kaal may already have added this.", hint: "The connection was lost before Kaal answered. Look at the note before trying again.", unsure: true };
+  }
+  // A Kaal that does not know the request at all, as against one that does not have the note.
+  if (status === 404 && serverMessage === "Not Found") {
+    return { message: "This Kaal needs updating before it can add to a note.", hint: "Nothing was saved. You can save the page as a new note.", noRetry: true };
+  }
+  if (status === 404) return { message: "That note is no longer in Kaal.", hint: "Nothing was saved. Start again and pick another note.", noRetry: true };
+  return null;
 }
 
 // Said when the tab shows something else by the time it is to be saved. Nothing is saved then.
@@ -200,8 +233,9 @@ export function inKaal(server, path, vaultId = "") {
   return `${server}/#/${path}${vaultId ? `?vault=${encodeURIComponent(vaultId)}` : ""}`;
 }
 
-// What is said once something is saved, naming the vault when there was a choice of them.
-export function savedLine(mode, vaultName = "") {
+// What is said once something is saved, naming the vault when there was a choice of them, and the note it was added to.
+export function savedLine(mode, vaultName = "", addedTo = "") {
   if (mode === "medical") return vaultName ? `Receipt saved in “${vaultName}”. It still needs checking.` : "Receipt saved. It still needs checking.";
+  if (addedTo) return vaultName ? `Added to “${addedTo}”, in “${vaultName}”.` : `Added to “${addedTo}”.`;
   return vaultName ? `Saved to Kaal, in “${vaultName}”.` : "Saved to Kaal.";
 }

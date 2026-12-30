@@ -79,8 +79,10 @@ def test_pages_load_only_the_extensions_own_files_and_build_text_as_text():
 def test_every_request_the_worker_makes_is_in_the_published_api():
     spec = json.loads((ROOT / "docs" / "openapi.json").read_text())["paths"]
     worker = (EXT / "background.js").read_text()
-    calls = re.findall(r"""call\("([A-Z]+)",\s*"([^"?]+)""", worker)
-    assert sorted(set(calls)) == [("GET", "/v1/medical/receipts"), ("GET", "/v1/medical/sources"), ("GET", "/v1/session"), ("POST", "/v1/captures"), ("POST", "/v1/captures/text"), ("POST", "/v1/medical/receipts")]
+    calls = [(method, re.sub(r"\$\{into\.id\}", "{note_id}", path)) for method, path in re.findall(r"""call\("([A-Z]+)",\s*["`]([^"`?]+)""", worker)]
+    assert len(calls) == len(re.findall(r"""(?<!function )\bcall\(""", worker)), "every request is written out where this test can read it"
+    assert sorted(set(calls)) == [("GET", "/v1/medical/receipts"), ("GET", "/v1/medical/sources"), ("GET", "/v1/session"), ("POST", "/v1/captures"), ("POST", "/v1/captures/text"),
+                                  ("POST", "/v1/library/notes/{note_id}/captures"), ("POST", "/v1/library/notes/{note_id}/captures/text"), ("POST", "/v1/medical/receipts")]
     for method, path in calls:
         assert method.lower() in spec[path], (method, path)
     # Only the worker and the shared request layer talk to the server.
@@ -257,15 +259,61 @@ console.log(JSON.stringify({
   again: saveMessage(state, 7),
   reload: saveMessage(state, 7, { again: true }),
   renamed: saveMessage(state, 7, { name: "Another" }),
+  added: saveMessage({ ...state, into: { id: "0123456789ab", title: "Boiler", vault: "v2", vaultName: "Theirs" } }, 7),
   receipt: saveMessage({ stage: "error", mode: "medical", url: "https://a.example/", title: "A page", linkUrl: "https://a.example/x.pdf" }, 8),
 }));
 """)
-    same = {"action": "save", "mode": "general", "tabId": 7, "url": "https://a.example/", "title": "A page", "linkUrl": "", "selectionText": "the words", "name": "My name"}
+    same = {"action": "save", "mode": "general", "tabId": 7, "url": "https://a.example/", "title": "A page", "linkUrl": "", "selectionText": "the words", "name": "My name", "into": None}
     assert out["again"] == same and out["reload"] == same | {"again": True} and out["renamed"] == same | {"name": "Another"}
-    assert out["receipt"] == {"action": "save", "mode": "medical", "tabId": 8, "url": "https://a.example/", "title": "A page", "linkUrl": "https://a.example/x.pdf", "selectionText": "", "name": ""}
+    assert out["receipt"] == {"action": "save", "mode": "medical", "tabId": 8, "url": "https://a.example/", "title": "A page", "linkUrl": "https://a.example/x.pdf", "selectionText": "", "name": "", "into": None}
+    # A note picked to add to stays picked.
+    assert out["added"]["into"] == {"id": "0123456789ab", "title": "Boiler", "vault": "v2", "vaultName": "Theirs"}
     for name in ("popup.js", "panel.js"):
         page = (EXT / name).read_text()
         assert page.count('action: "save"') == 0 and page.count("saveMessage(") >= 3, f"{name} builds its own save message"
+
+
+@needs_node
+def test_what_is_known_and_said_about_adding_to_a_note(tmp_path):
+    out = run_node(tmp_path, """
+import * as lib from "./lib.mjs";
+const good = { id: "0123456789ab", title: "Boiler", vault: "v2", vaultName: "Theirs" };
+const note = (more) => lib.noteLine({ updated: "2026-12-30T12:00:00+00:00", attachments: [], ...more });
+console.log(JSON.stringify({
+  into: [good, { ...good, more: 1 }, { id: "0123456789ab" }, { ...good, id: "../../medical/receipts" }, { ...good, id: 7 }, null, undefined, "0123456789ab"].map(lib.noteInto),
+  dropped: lib.explainAdding(0), proxy: lib.explainAdding(502), rolledBack: lib.explainAdding(500, "Kaal could not finish."), full: lib.explainAdding(503, "No key."),
+  old: lib.explainAdding(404, "Not Found"), gone: lib.explainAdding(404, "Library note not found."), long: lib.explainAdding(400, "That note is too long."), token: lib.explainAdding(401),
+  lines: [note({}), note({ attachments: [1] }), note({ attachments: [1, 2], match: { where: "note", before: "secret" } }), note({ match: { where: "file" } }), note({ match: { where: "title" } }), lib.noteLine({ id: "x" })],
+  said: [lib.savedLine("general", "", "Boiler"), lib.savedLine("general", "Theirs", "Boiler")],
+}));
+""")
+    good = {"id": "0123456789ab", "title": "Boiler", "vault": "v2", "vaultName": "Theirs"}
+    assert out["into"] == [good, good, {"id": "0123456789ab", "title": "", "vault": "", "vaultName": ""}, None, None, None, None, None]
+    # No answer: Kaal may have done it. That is said, and the note is offered to look at.
+    for unsure in (out["dropped"], out["proxy"]):
+        assert unsure["message"] == "Kaal may already have added this." and "before trying again" in unsure["hint"] and unsure["unsure"] is True
+    assert out["old"]["message"] == "This Kaal needs updating before it can add to a note." and out["old"]["noRetry"] is True
+    assert "no longer" in out["gone"]["message"] and out["gone"]["noRetry"] is True
+    # Everything else is an answer like any other.
+    assert out["rolledBack"] is out["full"] is out["long"] is out["token"] is None
+    assert out["lines"] == ["Dec 30, 2026", "Dec 30, 2026 · 1 file", "Dec 30, 2026 · 2 files · found in the text", "Dec 30, 2026 · found in a file", "Dec 30, 2026", ""]
+    assert out["said"] == ["Added to “Boiler”.", "Added to “Boiler”, in “Theirs”."]
+
+
+def test_notes_are_looked_for_only_when_adding_to_one_and_the_words_stay_out_of_addresses():
+    find, asking, worker = ((EXT / name).read_text() for name in ("find.js", "ask.js", "background.js"))
+    # The one place that looks for notes does so through the shared request layer, whose search sends the words in the body.
+    assert "api.searchNotes({ query, limit: SHOWN })" in find and "api.notes({ limit: SHOWN })" in find and "chrome.storage.local.set" not in find
+    assert 'searchNotes: (search) => request("POST", "/v1/library/search", { json: search })' in (WEB / "api.js").read_text()
+    # The form is given the finder, and starts on a new note.
+    assert asking.count("find(") == 1 and "match.before" not in asking + find
+    # A note picked and then misread is an error, never a new note in its place.
+    listener = worker[worker.index("chrome.runtime.onMessage"):]
+    assert "message.into && !into" in listener
+    for script in ("popup.js", "panel.js"):
+        text = (EXT / script).read_text()
+        assert 'from "./find.js"' in text or 'from "/find.js"' in text
+        assert "vaultChanged()" in text, f"{script} keeps a note picked in another vault"
 
 
 @needs_node
@@ -377,8 +425,9 @@ console.log(JSON.stringify({
     worker = (EXT / "background.js").read_text()
     # A save settles its vault once, at the start, and every request of it names that one.
     saving = worker[worker.index("async function saveNow("):worker.index("// Earlier versions held access")]
-    assert saving.index("const { vault, vaultName } = await connection();") < saving.index("await setState(page.id, { stage: \"saving\"")
-    assert saving.count('call("POST"') == 3 == saving.count(", { vault, ") and 'headers["X-Kaal-Vault"] = named' in worker
+    # A note picked to add to is in the vault it was found in, whatever is chosen since.
+    assert saving.index("const { vault, vaultName } = into || await connection();") < saving.index("await setState(page.id, { stage: \"saving\"")
+    assert saving.count('call("POST"') == 5 == saving.count(", { vault, ") and 'headers["X-Kaal-Vault"] = named' in worker
     # The list of vaults is asked for without naming one, so a vault that is gone cannot hide it.
     assert 'call("GET", "/v1/session", { vault: "" })' in worker and "who.every_vault === true" in worker
     # A refusal in the chosen vault is said as that; nothing is tried anywhere else.

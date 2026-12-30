@@ -3,6 +3,7 @@
 import { MODES, isProtectedPage, stateKey, accessAsk, THIS_COMPUTER, LOAD_AGAIN, savingInto, canSaveInto, inKaal, savedLine, defaultName, saveMessage } from "./lib.js";
 import { updateWaiting, finishUpdate } from "./fresh.js";
 import { askForm } from "./ask.js";
+import { findNotes } from "./find.js";
 
 const primary = document.getElementById("primary");
 const choices = { medical: document.getElementById("medical"), general: document.getElementById("regular") };
@@ -32,6 +33,14 @@ function openPanel(tab) {
   return chrome.sidePanel.open({ tabId: tab.id });
 }
 
+function openInKaal(state, server) {
+  const open = element("a", "button small", "Open in Kaal");
+  open.href = inKaal(server, `note/${encodeURIComponent(state.noteId)}`, state.vault);
+  open.target = "_blank";
+  open.rel = "noopener";
+  return open;
+}
+
 function show(state, tab, server) {
   // A name asked for in the side panel is answered there; the choices here are open all the same.
   if (!state || state.stage === "asking") return say();
@@ -52,18 +61,14 @@ function show(state, tab, server) {
     const loadAgain = state.again ? element("button", "button small", LOAD_AGAIN.label) : null;
     if (loadAgain) loadAgain.addEventListener("click", () => chrome.runtime.sendMessage(saveMessage(state, tab.id, { again: true })).catch(() => {}));
     return say(element("p", "notice error", state.message), state.hint ? element("p", "hint", state.hint) : null,
-      allow ? element("p", "hint", ask.hint) : null, fix, allow, loadAgain, loadAgain ? element("p", "hint", LOAD_AGAIN.hint) : null);
+      state.noteId ? openInKaal(state, server) : null, allow ? element("p", "hint", ask.hint) : null, fix, allow, loadAgain, loadAgain ? element("p", "hint", LOAD_AGAIN.hint) : null);
   }
   if (state.stage === "review") {
     const review = element("button", "button small", "Check it now");
     review.addEventListener("click", () => openPanel(tab).then(() => window.close(), () => say(element("p", "notice error", "Chrome wouldn't open the side panel."))));
     return say(element("p", "notice", savedLine("medical", state.vaultName)), review);
   }
-  const open = element("a", "button small", "Open in Kaal");
-  open.href = inKaal(server, `note/${encodeURIComponent(state.noteId)}`, state.vault);
-  open.target = "_blank";
-  open.rel = "noopener";
-  return say(element("p", "notice", savedLine("general", state.vaultName)), open);
+  return say(element("p", "notice", savedLine("general", state.vaultName, state.addedTo)), openInKaal(state, server));
 }
 
 // Where saves go, for someone who belongs to more than one vault: said above the button, with
@@ -154,24 +159,30 @@ async function start() {
 
   const chooser = document.getElementById("choices");
   const asking = document.getElementById("ask");
+  let asked = null;
   const closeAsk = () => {
+    asked = null;
     asking.replaceChildren();
     asking.hidden = true;
     chooser.hidden = false;
   };
   // A note is named before it is saved. Closing the popup instead saves nothing.
   const askName = () => {
-    const { form, focus } = askForm({
+    asked = askForm({
       name: defaultName(tab),
+      find: findNotes,
       onSave: (answer) => { closeAsk(); run("general", answer); },
       onCancel: () => { closeAsk(); choices.general.focus(); },
     });
     say();
-    asking.replaceChildren(form);
+    asking.replaceChildren(asked.form);
     asking.hidden = false;
     chooser.hidden = true;
-    focus();
+    asked.focus();
   };
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes.vault && asked) asked.vaultChanged();
+  });
   const run = async (mode, answer = {}) => {
     disableChoices(true);
     // The existing file access prompt is only for a downloaded file. A live blob needs no grant.
