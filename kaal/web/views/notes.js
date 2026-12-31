@@ -19,6 +19,8 @@ const size = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB`
 // Kinds the server will show in the browser; anything else is download-only.
 const isPicture = (file) => /\.(png|jpe?g|gif|webp)$/i.test(file.name || "");
 const isPdf = (file) => /\.pdf$/i.test(file.name || "");
+// A page saved from Chrome. Its card is always among the note's files, so that several are together, oldest first.
+const isSavedPage = (file) => isPdf(file) && (file.source || {}).type === "browser-capture";
 const isViewable = (file) => isPicture(file) || isPdf(file) || /\.(txt|md|markdown|csv|log)$/i.test(file.name || "");
 
 // A link that opens a file in the browser when that is safe, and downloads it otherwise.
@@ -313,7 +315,8 @@ export function noteView(container, noteId, { go, expired, session }) {
 
     // A PDF is shown once. Linked on a line of its own, its card takes that
     // line's place; linked inside a sentence, the link is how it is shown;
-    // not mentioned in the text at all, its card goes under the note.
+    // not mentioned in the text at all, its card goes under the note. A page
+    // saved from Chrome keeps its link, and its card goes under the note too.
     const byAddress = new Map(attachments.filter(isPdf).map((file) => [noteViewUrl(note.id, file.id), file]));
     const blank = (node) => node.nodeType === Node.TEXT_NODE && !node.textContent.trim();
     for (const link of [...rendered.querySelectorAll("a.pdf-link")]) {
@@ -323,14 +326,14 @@ export function noteView(container, noteId, { go, expired, session }) {
       let after = link.nextSibling;
       while (after && blank(after)) after = after.nextSibling;
       const aloneOnItsLine = (!before || before.nodeName === "BR") && (!after || after.nodeName === "BR") && ["P", "LI"].includes(link.parentNode.nodeName);
-      if (!file || !aloneOnItsLine) continue;
+      if (!file || isSavedPage(file) || !aloneOnItsLine) continue;
       // The card is a block of its own, so the line breaks around it go.
       if (before) before.remove();
       if (after) after.remove();
       link.replaceWith(h("div", { class: "file-cards" }, pdfCard(note.id, file)));
     }
 
-    const pdfs = attachments.filter((file) => isPdf(file) && !shownInText.has(file.id));
+    const pdfs = attachments.filter((file) => isPdf(file) && (isSavedPage(file) || !shownInText.has(file.id)));
     const loosePictures = attachments.filter((file) => isPicture(file) && !shownInText.has(file.id));
     const others = attachments.filter((file) => !isPdf(file) && !isPicture(file));
     const files = [

@@ -269,7 +269,9 @@ PDFs and other files can be added while writing a note or from the note itself
 else. That works in a new note too: its files are stored when the note is
 saved, and the text is given their ids then. A picture placed in the text shows
 there; a PDF linked on a line of its own shows there as a card with its first
-page; files not mentioned in the text are listed under the note.
+page; files not mentioned in the text are listed under the note. Pages saved
+from Chrome are always listed there, oldest first, and the text of one added to
+a note keeps a link to it.
 
 A picture, PDF or plain-text file can be opened in the browser
 (`GET /v1/notes/{id}/attachments/{attachment}/view`); the server checks that

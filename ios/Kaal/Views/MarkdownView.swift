@@ -17,6 +17,19 @@ struct NoteFiles {
     }
 
     func file(_ key: String) -> JSON? { known[key.lowercased()] }
+
+    /// A page saved from Chrome. It is always listed under the note, so that several are together, oldest first.
+    static func isSavedPage(_ file: JSON) -> Bool {
+        FileKind.isPDF(file.name.text) && file.source.type.text == "browser-capture"
+    }
+
+    /// The files listed under a note: those its text does not mention, and pages saved from Chrome.
+    static func under(_ body: String, _ attachments: [JSON]) -> [JSON] {
+        let inText = Markdown.fileKeys(in: body)
+        return attachments.filter { file in
+            isSavedPage(file) || (!inText.contains(file.id.text.lowercased()) && !inText.contains(file.source.resource_id.text.lowercased()))
+        }
+    }
 }
 
 /// Shows a note's Markdown. Text stays text; the only pictures are the note's own files.
@@ -88,7 +101,9 @@ struct MarkdownView: View {
                 .font(.subheadline)
             }
         case .file(let key, let label, _):
-            if let file = files.file(key) {
+            if let file = files.file(key), NoteFiles.isSavedPage(file) {
+                Button(label.isEmpty ? file.name.text : label) { open(file) }.buttonStyle(.borderless)
+            } else if let file = files.file(key) {
                 NoteFileView(note: files.note, file: file, label: label, open: open)
             } else if let waiting = files.waiting[key] {
                 Text("\(label.isEmpty ? waiting : label) (shown once the note is saved)").italic().foregroundStyle(.secondary)

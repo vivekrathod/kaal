@@ -550,7 +550,8 @@ def test_the_web_app_opens_on_notes_and_shows_receipts_once_there_is_one(stage, 
     assert out["reopened"][:2] in (["Notes*", "Receipts1"], ["Notes*", "Receipts"])
 
 
-def test_the_web_editor_does_not_write_over_what_was_added_while_it_was_open(stage, tmp_path):
+def someone_who_signs_in(stage, tmp_path) -> dict[str, str]:
+    """A made-up person with a vault, and what a script needs to sign in as them."""
     store = server.open_store(server.Settings(home=tmp_path, vault=tmp_path / "data", tokens_file=tmp_path / "tokens.json", tmp_dir=tmp_path / "tmp"))
     person = store.add_account("sam")
     server.create_vault(store, "Made-up notes", person["id"])
@@ -558,7 +559,11 @@ def test_the_web_editor_does_not_write_over_what_was_added_while_it_was_open(sta
     setup = urllib.request.Request(f"{stage.kaal}/v1/setup", data=json.dumps({"code": store.new_setup_code("sam"), "password": password}).encode(),
                                    headers={"Content-Type": "application/json", "X-Kaal-Request": "1"})
     assert urllib.request.urlopen(setup, timeout=10).status == 200
-    out = drive(stage, "editor.mjs", E2E_LOGIN="sam", E2E_PASSWORD=password)
+    return {"E2E_LOGIN": "sam", "E2E_PASSWORD": password}
+
+
+def test_the_web_editor_does_not_write_over_what_was_added_while_it_was_open(stage, tmp_path):
+    out = drive(stage, "editor.mjs", **someone_who_signs_in(stage, tmp_path))
     typed = "First line.\nTyped once.\nTyped later.\n"
     assert out["plain"] == "First line.\nTyped once.\n"
     # The save is refused, what was typed stays, and both ways on are offered.
@@ -567,6 +572,13 @@ def test_the_web_editor_does_not_write_over_what_was_added_while_it_was_open(sta
     assert out["current"]["href"].startswith("#/note/") and out["current"]["target"] == "_blank", "in a tab of its own, so the typing is not lost"
     assert "ADDED MEANWHILE" in out["notOverwritten"] and "Typed later" not in out["notOverwritten"] and out["stillThere"] is True
     assert out["mine"] == typed, "written over only because the person said so"
+
+
+def test_pages_saved_from_chrome_are_together_under_files_oldest_first(stage, tmp_path):
+    out = drive(stage, "files.mjs", E2E_PDF=base64.b64encode(made_up_pdf()).decode(), **someone_who_signs_in(stage, tmp_path))
+    # The page that was added keeps a link in the text; its card is with the first page's, after it.
+    assert out["captured"] == {"inText": [], "links": ["Second page.pdf"], "heading": "Files", "under": ["First page.pdf", "Second page.pdf"]}
+    assert out["placed"] == {"inText": ["Manual.pdf"], "links": [], "heading": "", "under": []}, "a PDF placed by hand stays in its place"
 
 
 def test_a_pdf_opened_from_this_computer_is_saved_as_the_file_it_is(stage, tmp_path):
