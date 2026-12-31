@@ -284,6 +284,8 @@ def test_every_route_works_on_the_servers_vault_and_never_on_the_default(tmp_pat
     call("PUT", f"/v1/library/notes/{page}", json={"title": "Made-up page", "body": "yak shaving, revised"})
     call("POST", f"/v1/library/notes/{page}/attachments", files=upload(b"plain made-up text about yaks\n", "yaks.txt"))
     page_file_id = last_file(page)
+    call("POST", f"/v1/library/notes/{page}/captures", files=upload(MINIMAL_PDF, "captured.pdf"), data={"title": "Made-up capture", "source_url": "https://example.com/a"})
+    call("POST", f"/v1/library/notes/{page}/captures/text", json={"text": "made-up selected text", "title": "Made-up selection"})
     call("POST", f"/v1/library/notes/{page}/extract", expect=(200, 400))
     call("GET", f"/v1/library/notes/{page}/attachments/{page_file_id}/extracted-text", expect=(200, 404))
     assert [hit["title"] for hit in result(call("POST", "/v1/library/search", json={"query": "yak"}))] == ["Made-up page"]

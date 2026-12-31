@@ -98,6 +98,13 @@ Kaal. Kaal for iPhone needs a Kaal server version 0.25.0 or newer.
   come across. Importing again adds only notes that are new. Text inside
   pictures and PDFs is not read during the import; whoever runs Kaal can do
   that afterwards with `kaal ocr-attachments`.
+- **"This note was changed somewhere else after you opened it":** the note got
+  a newer version while you were editing it, for example because Kaal for
+  Chrome added a page to it. Nothing was saved, and what you typed is still in
+  the editor. "Open the current version" shows the newer one in another tab, so
+  you can bring the two together; "Save mine anyway" replaces it with yours.
+  Kaal for iPhone does not notice this yet: do not edit a note on the phone
+  while something else is adding to it.
 - **A search on Notes does not find a receipt:** receipts are searched on
   their own screen, by provider, person or title. While you search the notes,
   a link under the search box takes what you typed to Receipts; there, both
@@ -173,7 +180,7 @@ Kaal. Kaal for iPhone needs a Kaal server version 0.25.0 or newer.
   If the popup instead says "To choose another of your vaults here, connect
   again in the settings", the extension was connected before it could do
   this, or with a pasted token, which works in one vault: press "Connect with
-  my Kaal sign-in" once more. This needs a Kaal server newer than 1.0.0-rc3.
+  my Kaal sign-in" once more. This needs Kaal server 1.0.0-rc4 or newer.
 - **"Kaal wouldn't do that in the vault you chose":** you may only view that
   vault, or you no longer belong to it. Nothing was saved anywhere else.
   Choose another vault in the popup and save again.

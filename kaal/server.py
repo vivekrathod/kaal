@@ -555,7 +555,7 @@ class ExtensionCorsMiddleware:
         await self.app(scope, receive, named_send)
 
 
-UPLOAD_ROUTE = re.compile(r"/v1/(?:captures|medical/receipts|notes/[^/]+/attachments|library/notes/[^/]+/attachments|library/import/(?:keep|joplin))")
+UPLOAD_ROUTE = re.compile(r"/v1/(?:captures|medical/receipts|notes/[^/]+/attachments|library/notes/[^/]+/(?:attachments|captures)|library/import/(?:keep|joplin))")
 ONCE_ONLY = (b"content-type", b"content-length", b"authorization", b"transfer-encoding", b"x-kaal-session", b"x-kaal-vault")
 BODY_IDLE_SECONDS = 60.0
 
@@ -1612,6 +1612,8 @@ class LibraryUpdate(BaseModel):
     title: str = Title
     body: str = Body
     tags: list[Tag] = Field(default_factory=list, max_length=100)
+    # The ``revision`` the note had when it was opened. Left out, the note is saved whatever happened to it since.
+    revision: str = Field(default="", max_length=64)
 
 
 class ExtractRun(BaseModel):
@@ -3060,7 +3062,19 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.put("/v1/library/notes/{note_id}", tags=["library"], dependencies=[require("write", adds=True)])
     def library_update(request: Request, note_id: str, note: LibraryUpdate):
-        return _run(S(request), core.library_update, note_id=note_id, title=note.title, tags=_tags(note.tags), body=note.body)
+        """Replace a note's title, tags and text. With ``revision``, a note that has changed since it was read is left alone (409)."""
+        return _run(S(request), core.library_update, note_id=note_id, title=note.title, tags=_tags(note.tags), body=note.body, revision=note.revision)
+
+    @app.post("/v1/library/notes/{note_id}/captures", tags=["library"], dependencies=[require("write", adds=True)])
+    def library_append_capture(request: Request, note_id: str, file: UploadFile = File(...), title: str = Form("", max_length=500), source_url: str = Form("", max_length=4096), source_title: str = Form("", max_length=4096), captured_at: str = Form("", max_length=64)):
+        """Add a page or a file saved from the browser to the end of a note, under a heading of its own."""
+        with _saved_upload(S(request), file) as path:
+            return _run(S(request), core.library_append_capture, note_id=note_id, file=str(path), title=title, source_url=source_url, source_title=source_title, captured_at=captured_at)
+
+    @app.post("/v1/library/notes/{note_id}/captures/text", tags=["library"], dependencies=[require("write", adds=True)])
+    def library_append_capture_text(request: Request, note_id: str, body: TextCapture):
+        """Add text selected in the browser to the end of a note, under a heading of its own."""
+        return _run(S(request), core.library_append_capture_text, note_id=note_id, **body.model_dump())
 
     @app.post("/v1/library/notes/{note_id}/trash", tags=["library"], dependencies=[require("write")])
     def library_trash(request: Request, note_id: str):

@@ -168,6 +168,44 @@
         "title": "Body_capture_v1_captures_post",
         "type": "object"
       },
+      "Body_library_append_capture_v1_library_notes__note_id__captures_post": {
+        "properties": {
+          "captured_at": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Captured At",
+            "type": "string"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          },
+          "source_title": {
+            "default": "",
+            "maxLength": 4096,
+            "title": "Source Title",
+            "type": "string"
+          },
+          "source_url": {
+            "default": "",
+            "maxLength": 4096,
+            "title": "Source Url",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_library_append_capture_v1_library_notes__note_id__captures_post",
+        "type": "object"
+      },
       "Body_library_attach_v1_library_notes__note_id__attachments_post": {
         "properties": {
           "file": {
@@ -525,6 +563,12 @@
             "maxLength": 1000000,
             "minLength": 0,
             "title": "Body",
+            "type": "string"
+          },
+          "revision": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Revision",
             "type": "string"
           },
           "tags": {
@@ -1321,7 +1365,7 @@
   "info": {
     "description": "An encrypted notes vault. Every request needs `Authorization: Bearer <token>` except /v1/health.",
     "title": "Kaal",
-    "version": "1.0.0rc3"
+    "version": "1.0.0rc4"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2788,6 +2832,7 @@
         ]
       },
       "put": {
+        "description": "Replace a note's title, tags and text. With ``revision``, a note that has changed since it was read is left alone (409).",
         "operationId": "library_update_v1_library_notes__note_id__put",
         "parameters": [
           {
@@ -2930,6 +2975,108 @@
           }
         },
         "summary": "Library Extracted Text",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/v1/library/notes/{note_id}/captures": {
+      "post": {
+        "description": "Add a page or a file saved from the browser to the end of a note, under a heading of its own.",
+        "operationId": "library_append_capture_v1_library_notes__note_id__captures_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "title": "Note Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_library_append_capture_v1_library_notes__note_id__captures_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Library Append Capture",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/v1/library/notes/{note_id}/captures/text": {
+      "post": {
+        "description": "Add text selected in the browser to the end of a note, under a heading of its own.",
+        "operationId": "library_append_capture_text_v1_library_notes__note_id__captures_text_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "title": "Note Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TextCapture"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Library Append Capture Text",
         "tags": [
           "library"
         ]
