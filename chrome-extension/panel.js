@@ -4,7 +4,8 @@
 import { connect } from "/web/api.js";
 import { h, replace, notice } from "/web/ui.js";
 import { reviewView } from "/web/views/review.js";
-import { MODES, stateKey, accessAsk, LOAD_AGAIN, inKaal, savedLine } from "/lib.js";
+import { MODES, stateKey, accessAsk, LOAD_AGAIN, inKaal, savedLine, saveMessage, TAB_CHANGED } from "/lib.js";
+import { askForm } from "/ask.js";
 
 const tabId = Number(new URLSearchParams(location.search).get("tab"));
 const key = stateKey(tabId);
@@ -51,12 +52,34 @@ async function render() {
     replace(root, h("p", { class: "empty" }, "Nothing has been saved from this tab."));
     return;
   }
+  if (state.stage === "asking") {
+    // The shortcut or the right-click entry: the note is named here, and only then saved.
+    const { form, focus } = askForm({
+      name: state.name,
+      onSave: (answer) => chrome.runtime.sendMessage(saveMessage(state, tabId, answer)).catch(() => {
+        replace(root, notice("Kaal couldn't start the save. Try again from the page.", "error"));
+      }),
+      onCancel: close,
+    });
+    replace(root, form);
+    focus();
+    // The worker compares addresses to see that the tab still shows the page asked about. Chrome
+    // does not tell the address of a temporary PDF, so there a page loading in the tab ends it.
+    if (!state.url) {
+      const loading = (id, change) => {
+        if (id === tabId && change.status === "loading") chrome.storage.session.set({ [key]: { ...state, ...TAB_CHANGED, stage: "error", noRetry: true, at: Date.now() } });
+      };
+      chrome.tabs.onUpdated.addListener(loading);
+      leave = () => chrome.tabs.onUpdated.removeListener(loading);
+    }
+    return;
+  }
   if (state.stage === "saving") {
     replace(root, notice(MODES[state.mode].saving), h("p", { class: "hint" }, "Chrome shows a “debugging” bar for a moment while the page is turned into a PDF."));
     return;
   }
   if (state.stage === "error") {
-    const again = () => chrome.runtime.sendMessage({ action: "save", mode: state.mode, tabId, url: state.url, title: state.title, linkUrl: state.linkUrl }).catch(() => {});
+    const again = () => chrome.runtime.sendMessage(saveMessage(state, tabId)).catch(() => {});
     // The file could not be read. Chrome can be asked for access to its one site, or to this computer's files.
     const ask = state.site ? accessAsk(state.site) : null;
     const allow = ask ? h("button", { type: "button", class: "button", onClick: async () => {
@@ -64,7 +87,7 @@ async function render() {
     } }, ask.label) : null;
     // A PDF its site will not send twice: offer to load the tab again and keep it as it arrives.
     const loadAgain = state.again ? h("button", { type: "button", class: "button", onClick: () => {
-      chrome.runtime.sendMessage({ action: "save", mode: state.mode, tabId, url: state.url, title: state.title, again: true }).catch(() => {});
+      chrome.runtime.sendMessage(saveMessage(state, tabId, { again: true })).catch(() => {});
     } }, LOAD_AGAIN.label) : null;
     replace(root, notice(state.message, "error"), state.hint ? h("p", { class: "hint" }, state.hint) : null,
       allow ? h("p", { class: "hint" }, ask.hint) : null,

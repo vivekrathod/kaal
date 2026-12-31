@@ -209,7 +209,8 @@ under Settings → Tokens, where you can revoke it.
 
 **What a save sends:** the page you are on as a PDF (printed by Chrome from
 that tab), or the PDF or file you are saving, or the text you selected; with
-it, the page's title and address. Kaal keeps the address without the part
+it, the page's title and address, and the name you gave the note. Nothing is
+read from the page or sent until you press Save. Kaal keeps the address without the part
 after `?` or `#`, where sites often put session codes. For a temporary `blob:`
 PDF it sends the original bytes only after you choose a save type, without
 sending or retaining the temporary address or the viewer title.
@@ -217,9 +218,12 @@ sending or retaining the temporary address or the viewer title.
 **What it keeps in Chrome:** your Kaal's address and token, the names of the
 vaults you belong to and the one you chose to save into, and the names of
 the sites that receipts in your vault were saved from, by you or by anyone
-who shares the vault (for the separate direct-save keyboard shortcut), in this Chrome
-profile on this computer; and, while a save is under way, its progress, which
-Chrome forgets when it closes. Every ten minutes it asks your Kaal how many
+who shares the vault (for the Alt+Shift+S keyboard shortcut), in this Chrome
+profile on this computer; and, while a save is being asked about or is under
+way, its progress: the page's address and title, the name you chose, and any
+text you selected, so that "Try again" repeats the same save. The name and
+the text are dropped once the save is done or you press Cancel, and Chrome
+forgets all of it when the tab or Chrome closes. Every ten minutes it asks your Kaal how many
 receipts are waiting to be checked, for the number on its icon, for that
 list of sites, and for the list of your vaults.
 "Disconnect" in its settings removes the address and token; removing the

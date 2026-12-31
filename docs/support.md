@@ -160,6 +160,12 @@ Kaal. Kaal for iPhone needs a Kaal server version 0.25.0 or newer.
   Allow (if you were already signed in there for a while, Kaal asks for your
   password again first). Or paste a token made in the web app under
   Settings → Tokens.
+- **It asks for a name every time:** press Enter to keep the one it offers,
+  the page's title. Alt+Shift+S and then Enter saves the page without the
+  mouse. Medical receipts are saved without the question.
+- **"The tab changed before Kaal could save it":** the tab showed another page
+  by the time you pressed Save, so nothing was saved. Start again from the
+  page you want.
 - **Saving into another of your vaults:** when you belong to more than one,
   the popup says "Saving into" above its button, with the list of your
   vaults. The choice is kept until you change it, and the popup says where

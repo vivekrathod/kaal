@@ -13,7 +13,7 @@
 // If a file cannot be read through the tab, the panel offers to ask Chrome
 // for access to that one site, and only then is it fetched directly.
 
-import { MODES, chooseMode, rememberSite, mergeSites, siteOf, isBlanketAccess, looksLikePdf, isProtectedPage, fileNameFor, explain, stateKey, THIS_COMPUTER, paperFor, savingInto } from "./lib.js";
+import { MODES, chooseMode, rememberSite, mergeSites, siteOf, isBlanketAccess, looksLikePdf, isProtectedPage, fileNameFor, explain, stateKey, THIS_COMPUTER, paperFor, savingInto, isBlob, blobFree, cleanName, defaultName, TAB_CHANGED } from "./lib.js";
 
 const MENU_GENERAL = "kaal-save";
 const MENU_MEDICAL = "kaal-save-receipt";
@@ -364,10 +364,7 @@ async function tabAsFile(command, page, again) {
   return printPage(command, page);
 }
 
-const isBlob = (address) => /^blob:/i.test(address || "");
-const blobFree = (value) => /blob:/i.test(value || "") ? "" : value || "";
-const changedPage = () => Object.assign(new Problem("The tab changed before Kaal could save it.",
-  "Open the Kaal toolbar menu again on the page you want to save."), { noRetry: true });
+const changedPage = () => Object.assign(new Problem(TAB_CHANGED.message, TAB_CHANGED.hint), { noRetry: true });
 const originalUnavailable = (mode) => Object.assign(new Problem("Chrome didn't make the original file available to Kaal.",
   `If the PDF is still open, use the viewer’s Download button (not Print). In Kaal’s web app, use the arrow next to New note → ${mode === "medical" ? "Medical receipt" : "Files as a note"}, then choose that downloaded PDF.`), { fallback: "download", noRetry: true });
 
@@ -446,27 +443,42 @@ const linkAsFile = (page, address) => withDebugger(page, (command) => fileFrom(c
 
 // --- saving
 
-// `page` is { id, url, title }: the tab a save was asked for on.
-async function save(page, mode, { linkUrl = "", selectionText = "", again = false } = {}) {
-  if (!page || !Number.isInteger(page.id)) return;
+const SELECTION_LIMIT = 100000;
+
+// The saves under way, by tab: a question about the same tab waits its turn (see ask).
+const running = new Map();
+function save(page, mode, asked) {
+  if (!page || !Number.isInteger(page.id)) return Promise.resolve();
+  const turn = saveNow(page, mode, asked).finally(() => {
+    if (running.get(page.id) === turn) running.delete(page.id);
+  });
+  running.set(page.id, turn);
+  return turn;
+}
+
+// `page` is { id, url, title }: the tab a save was asked for on. `name` is the note's; a receipt has none.
+async function saveNow(page, mode, { linkUrl = "", selectionText = "", again = false, name = "" } = {}) {
   // Where this save goes is settled now, for all of it, whatever is chosen while it runs.
   const { vault, vaultName } = await connection();
   const resolvedUrl = blobFree(page.url);
   const title = resolvedUrl ? blobFree(page.title) : "";
-  const about = { mode, url: resolvedUrl, title, linkUrl: blobFree(linkUrl), vault, vaultName };   // kept so "Try again" can repeat it
-  await setState(page.id, { stage: "saving", ...about });
+  const about = { mode, url: resolvedUrl, title, linkUrl: blobFree(linkUrl), vault, vaultName };
+  // With these, "Try again" repeats the save as it was asked for. They are let go of once it is done.
+  const chosen = mode === "general" ? { name: cleanName(name) || defaultName({ title, url: page.url, linkUrl, selectionText }), selectionText: selectionText.slice(0, SELECTION_LIMIT) } : {};
+  await setState(page.id, { stage: "saving", ...about, ...chosen });
   badge(page.id, "…");
   const source = { source_url: about.linkUrl || resolvedUrl, source_title: title, captured_at: new Date().toISOString() };
   try {
     if (isBlob(linkUrl) || (linkUrl && (!page.url || isBlob(page.url)))) throw originalUnavailable(mode);
     let saved;
     if (selectionText.trim() && mode === "general" && resolvedUrl) {
-      saved = await call("POST", "/v1/captures/text", { vault, json: { text: selectionText.slice(0, 100000), title, ...source } });
+      saved = await call("POST", "/v1/captures/text", { vault, json: { text: chosen.selectionText, title: chosen.name, ...source } });
     } else {
       const file = linkUrl ? await linkAsFile(page, linkUrl) : await pageAsFile(page, mode, again);
       const form = new FormData();
       form.append("file", file, file.name);
-      for (const [name, value] of Object.entries(source)) form.append(name, value);
+      if (chosen.name) form.append("title", chosen.name);
+      for (const [field, value] of Object.entries(source)) form.append(field, value);
       saved = mode === "medical" ? await call("POST", "/v1/medical/receipts", { vault, form }) : await call("POST", "/v1/captures", { vault, form });
     }
     if (mode === "medical") {
@@ -478,9 +490,23 @@ async function save(page, mode, { linkUrl = "", selectionText = "", again = fals
     refreshCount();
   } catch (error) {
     const known = error instanceof Problem;
-    await setState(page.id, { stage: "error", ...about, message: known ? error.message : "Something went wrong while saving.", hint: known ? error.hint : "", settings: known && error.settings, site: (known && error.site) || "", again: Boolean(known && error.again), fallback: (known && error.fallback) || "", noRetry: Boolean(known && (error.noRetry || !resolvedUrl)) });
+    await setState(page.id, { stage: "error", ...about, ...chosen, message: known ? error.message : "Something went wrong while saving.", hint: known ? error.hint : "", settings: known && error.settings, site: (known && error.site) || "", again: Boolean(known && error.again), fallback: (known && error.fallback) || "", noRetry: Boolean(known && (error.noRetry || !resolvedUrl)) });
     badge(page.id, "!", false);
   }
+}
+
+// Asks, in the side panel, what to call the note, and saves nothing: the panel sends the save
+// when the person answers. What was asked about is kept in the tab's state until then.
+async function ask(tab, { linkUrl = "", selectionText = "" } = {}) {
+  await running.get(tab.id);
+  // What cannot be saved whatever it is called is said to be so at once.
+  const lost = isBlob(linkUrl) || (linkUrl && blobFree(tab.url) === "");
+  const closed = !linkUrl && !selectionText.trim() && tab.url && !isBlob(tab.url) && isProtectedPage(tab.url);
+  if (lost || closed) return save(tab, "general", { linkUrl });
+  const url = blobFree(tab.url);
+  const title = url ? blobFree(tab.title) : "";
+  await setState(tab.id, { stage: "asking", mode: "general", url, title, linkUrl, selectionText: selectionText.slice(0, SELECTION_LIMIT),
+    name: defaultName({ title, url: tab.url, linkUrl, selectionText }) });
 }
 
 // Earlier versions held access to every website, and Chrome carries such a
@@ -505,12 +531,19 @@ function openPanel(tab) {
   chrome.sidePanel.open({ tabId: tab.id }).catch(() => {});
 }
 
+// Chrome gives the keyboard to a side panel it opens, and leaves it with the page when the panel
+// was open already: what is typed for Kaal would go to the page. So it is closed and opened again.
+function openPanelAfresh(tab) {
+  chrome.sidePanel.setOptions({ tabId: tab.id, enabled: false });
+  openPanel(tab);
+}
+
 // --- menus, the keyboard shortcut, and messages from the popup and panel
 
 function install() {
   chrome.sidePanel.setOptions({ enabled: false });
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: MENU_GENERAL, title: "Save to Kaal", contexts: ["page", "link", "selection", "action"] });
+    chrome.contextMenus.create({ id: MENU_GENERAL, title: "Save to Kaal…", contexts: ["page", "link", "selection", "action"] });
     chrome.contextMenus.create({ id: MENU_MEDICAL, title: "Save as medical receipt", contexts: ["page", "link", "action"] });
   });
   chrome.alarms.create(COUNT_ALARM, { periodInMinutes: 10 });
@@ -528,14 +561,19 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (!tab || !tab.id || ![MENU_GENERAL, MENU_MEDICAL].includes(info.menuItemId)) return;
-  openPanel(tab);
-  save(tab, info.menuItemId === MENU_MEDICAL ? "medical" : "general", { linkUrl: info.linkUrl || "", selectionText: info.selectionText || "" });
+  if (info.menuItemId === MENU_MEDICAL) {
+    openPanel(tab);
+    save(tab, "medical", { linkUrl: info.linkUrl || "" });
+  } else {
+    openPanelAfresh(tab);
+    ask(tab, { linkUrl: info.linkUrl || "", selectionText: info.selectionText || "" });
+  }
 });
 
 chrome.commands.onCommand.addListener((command, tab) => {
   if (command !== "save" || !tab || !tab.id) return;
-  openPanel(tab);
-  chrome.storage.local.get("receiptSites").then(({ receiptSites = [] }) => save(tab, chooseMode(tab.url, receiptSites)));
+  openPanelAfresh(tab);
+  chrome.storage.local.get("receiptSites").then(({ receiptSites = [] }) => chooseMode(tab.url, receiptSites) === "medical" ? save(tab, "medical") : ask(tab));
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove(stateKey(tabId)));
@@ -544,8 +582,9 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   // Only the extension's own popup, panel and settings page are listened to.
   if (!message || typeof message !== "object" || sender.id !== chrome.runtime.id) return undefined;
   if (message.action === "save" && Object.hasOwn(MODES, message.mode) && Number.isInteger(message.tabId)) {
-    const page = { id: message.tabId, url: typeof message.url === "string" ? message.url : "", title: typeof message.title === "string" ? message.title : "" };
-    save(page, message.mode, { linkUrl: typeof message.linkUrl === "string" ? message.linkUrl : "", again: message.again === true }).then(() => respond({ ok: true }), () => respond({ ok: false }));
+    const text = (name) => typeof message[name] === "string" ? message[name] : "";
+    const page = { id: message.tabId, url: text("url"), title: text("title") };
+    save(page, message.mode, { linkUrl: text("linkUrl"), selectionText: text("selectionText"), name: text("name"), again: message.again === true }).then(() => respond({ ok: true }), () => respond({ ok: false }));
     return true;
   }
   if (message.action === "count") {

@@ -8,6 +8,13 @@ medical receipt beside the page it came from.
 - **Choose what to save.** Click the Kaal icon and pick **Save as medical
   receipt** or **Save as regular note**. Neither is selected by default and
   opening the popup does not save anything.
+- **Name the note.** Saving as a regular note asks what to call it. The box
+  already holds the page's title, selected: press Enter to keep it, or type
+  another name. **Cancel**, or closing the popup, saves nothing, and nothing is
+  read from the page before you press Save. Only the note's name is yours to
+  change here; the attached file and the page's own title keep theirs. A
+  medical receipt is never asked about: the side panel shows its values
+  instead.
 - **A web page is kept as a PDF**, printed by Chrome from the tab you are
   looking at, so a page behind a sign-in is saved as you see it: with the
   styles it has on the screen, not the site's print version, and on paper as
@@ -18,15 +25,17 @@ medical receipt beside the page it came from.
 - **A receipt opens in the side panel**, beside the page. It shows the values
   Kaal read and where each came from. "Looks right" marks it reviewed; "Save
   for later" leaves it in the inbox. The panel then closes.
-- **Right-click** has two entries: "Save to Kaal" (the page, a link, or the
-  text you selected) and "Save as medical receipt".
+- **Right-click** has two entries: "Save to Kaal…" (the page, a link, or the
+  text you selected), which asks for the name in the side panel, and "Save as
+  medical receipt", which saves at once.
 - **The number on the icon** is how many receipts are waiting to be checked.
   The popup links to them in the web app.
-- **Receipt sites are remembered** only for the separate legacy direct-save
-  keyboard shortcut; they do not select a toolbar choice.
-- **Keyboard:** Alt+Shift+K opens the same chooser. The separate Alt+Shift+S
-  direct-save shortcut uses the remembered site; remove its binding at
-  `chrome://extensions/shortcuts` if you always want the chooser.
+- **Receipt sites are remembered** only for the Alt+Shift+S shortcut; they do
+  not select a toolbar choice.
+- **Keyboard:** Alt+Shift+K opens the same chooser. Alt+Shift+S opens the side
+  panel with the note's name ready, so Alt+Shift+S and then Enter saves the
+  page. On a site you have saved a receipt from, it saves a receipt at once.
+  Both can be changed at `chrome://extensions/shortcuts`.
 
 Notes, totals, the Trash and settings are in Kaal's web app.
 
@@ -149,7 +158,8 @@ for). Any `Kaal Capture` folder left in Downloads is no longer used.
 ## For developers
 
 No build step. `lib.js` holds the decisions that need no browser
-(`tests/test_extension.py` runs it under Node). `web/` holds copies of the web
+(`tests/test_extension.py` runs it under Node), and `ask.js` the form that asks
+for a note's name, which the popup and the side panel share. `web/` holds copies of the web
 app's files that the side panel shares; change the originals in `kaal/web/` and
 run `bin/sync-extension-web.py`. The icons in `icons/` are drawn by
 `bin/make-icons.py`.
@@ -170,8 +180,16 @@ the command line) and Node 22 or later:
 KAAL_E2E=1 .venv/bin/python -m pytest -q tests/test_extension_e2e.py
 ```
 
-It cannot press the right-click entries or the keyboard shortcut; try those by
-hand after changing them.
+It hands the worker the events of the right-click entries and the shortcut
+rather than pressing them. One more test presses the real shortcuts, in a
+visible test browser on Linux with `xdotool`:
+
+```bash
+KAAL_E2E=1 KAAL_E2E_ACTION=1 xvfb-run -a .venv/bin/python -m pytest -q tests/test_extension_e2e.py -k shortcuts
+```
+
+Nothing presses the right-click entries for real, or either of them on a Mac;
+try those by hand after changing them.
 
 One more test needs a person. Chrome's question when the extension asks for
 access to a site cannot be answered by a test or a switch, so this one opens a

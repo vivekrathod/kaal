@@ -132,12 +132,33 @@ def test_an_update_waiting_in_the_folder_is_offered_and_never_applied_by_itself(
 
 def test_right_click_has_two_entries_and_the_panel_opens_with_the_click():
     worker = (EXT / "background.js").read_text()
-    assert re.findall(r"contextMenus\.create\(\{[^}]*title: \"([^\"]+)\"", worker) == ["Save to Kaal", "Save as medical receipt"]
-    # Chrome only opens the side panel in the same turn as the click, so it must come before the save.
+    assert re.findall(r"contextMenus\.create\(\{[^}]*title: \"([^\"]+)\"", worker) == ["Save to Kaal…", "Save as medical receipt"]
+    # Chrome only opens the side panel in the same turn as the click, so it must come before the save or the question.
     handler = worker[worker.index("chrome.contextMenus.onClicked"):worker.index("chrome.commands.onCommand")]
-    assert handler.index("openPanel(tab)") < handler.index("save(tab")
+    assert handler.index("openPanel(tab)") < handler.index('save(tab, "medical"') and handler.index("openPanelAfresh(tab)") < handler.index("ask(tab")
     opener = worker[worker.index("function openPanel"):worker.index("// --- menus")]
     assert "await" not in opener
+
+
+def test_a_note_is_named_before_it_is_saved_and_a_receipt_never_asks():
+    worker, popup, panel, asking = ((EXT / name).read_text() for name in ("background.js", "popup.js", "panel.js", "ask.js"))
+    menus = worker[worker.index("chrome.contextMenus.onClicked"):worker.index("chrome.commands.onCommand")]
+    shortcut = worker[worker.index("chrome.commands.onCommand"):worker.index("chrome.tabs.onRemoved")]
+    # The keyboard focus stays on the page when the panel is already open, so the panel is opened afresh, first.
+    assert shortcut.index("openPanelAfresh(tab)") < shortcut.index('save(tab, "medical")') < shortcut.index("ask(tab)")
+    assert menus.count("ask(tab") == 1 and "MENU_MEDICAL" in menus
+    asks = worker[worker.index("async function ask("):worker.index("// Earlier versions held access")]
+    # Asking reads nothing from the page and sends nothing to Kaal.
+    for busy in ("withDebugger", "pageAsFile", "linkAsFile", "chrome.debugger", 'call("'):
+        assert busy not in asks, busy
+    # Both screens show the one form, and both know the stage at which a name is being asked for.
+    assert 'from "./ask.js"' in popup and 'from "/ask.js"' in panel
+    assert 'state.stage === "asking"' in popup and 'state.stage === "asking"' in panel
+    for risky in ("fetch(", "chrome.", "sendMessage"):
+        assert risky not in asking, f"ask.js only asks: {risky}"
+    # The name and the selected text are let go of once the save is done.
+    done = worker[worker.index('stage: mode === "medical" ? "review" : "saved"'):]
+    assert "selectionText" not in done[:done.index("\n")] and "name" not in done[:done.index("\n")]
 
 
 @needs_node
@@ -191,6 +212,60 @@ console.log(JSON.stringify({
     assert out["blanket"] == [True, True, True, True, False, False, False, False, False]
     assert out["told"][1]["settings"] is True and "token" in out["told"][1]["message"]
     assert out["told"][4]["message"] == "from the server" and out["told"][0]["message"] == "Can't reach Kaal."
+
+
+@needs_node
+def test_the_name_offered_is_the_one_kaal_would_have_given(tmp_path):
+    out = run_node(tmp_path, """
+import * as lib from "./lib.mjs";
+const page = "https://a.example/files/my_tax-return%202025.pdf";
+const emoji = "x".repeat(499) + "\\u{1F600}";
+console.log(JSON.stringify({
+  names: [
+    { title: "  A page\\n title ", url: "https://a.example/" },
+    { title: "", url: page },
+    { title: "", url: "https://a.example/" },
+    { title: "The page", url: "https://a.example/", linkUrl: page },
+    { title: "", url: "https://a.example/", linkUrl: page },
+    { title: "The page", url: "https://a.example/", selectionText: "words" },
+    { title: "", url: "https://a.example/", selectionText: "words" },
+    { title: "blob:https://a.example/123", url: "blob:https://a.example/123" },
+    { title: "Statement", url: "blob:https://a.example/123" },
+    { title: "Statement", url: "" },
+    { title: "", url: "file:///Users/x/On%20this%20computer.pdf" },
+    {},
+  ].map((about) => lib.defaultName(about)),
+  long: lib.defaultName({ title: "y".repeat(900), url: "https://a.example/" }).length,
+  whole: [lib.cleanName(emoji).length, lib.cleanName(emoji).isWellFormed()],
+  clean: [lib.cleanName("  Two\\u0000 words \\t here "), lib.cleanName("   "), lib.cleanName(undefined), lib.cleanName(7)],
+  limit: lib.NAME_LIMIT,
+}));
+""")
+    assert out["names"] == ["A page title", "my tax return 2025", "Saved page", "The page", "my tax return 2025", "The page", "Browser selection",
+                            "Original PDF", "Original PDF", "Original PDF", "On this computer", "Original PDF"]
+    # A title longer than Kaal takes is cut, never through the middle of a character.
+    assert out["limit"] == out["long"] == 500 and out["whole"] == [499, True]
+    assert out["clean"] == ["Two words here", "", "", ""]
+
+
+@needs_node
+def test_trying_again_repeats_the_save_with_everything_that_was_chosen(tmp_path):
+    out = run_node(tmp_path, """
+import { saveMessage } from "./lib.mjs";
+const state = { stage: "error", mode: "general", url: "https://a.example/", title: "A page", linkUrl: "", selectionText: "the words", name: "My name", message: "x", at: 1 };
+console.log(JSON.stringify({
+  again: saveMessage(state, 7),
+  reload: saveMessage(state, 7, { again: true }),
+  renamed: saveMessage(state, 7, { name: "Another" }),
+  receipt: saveMessage({ stage: "error", mode: "medical", url: "https://a.example/", title: "A page", linkUrl: "https://a.example/x.pdf" }, 8),
+}));
+""")
+    same = {"action": "save", "mode": "general", "tabId": 7, "url": "https://a.example/", "title": "A page", "linkUrl": "", "selectionText": "the words", "name": "My name"}
+    assert out["again"] == same and out["reload"] == same | {"again": True} and out["renamed"] == same | {"name": "Another"}
+    assert out["receipt"] == {"action": "save", "mode": "medical", "tabId": 8, "url": "https://a.example/", "title": "A page", "linkUrl": "https://a.example/x.pdf", "selectionText": "", "name": ""}
+    for name in ("popup.js", "panel.js"):
+        page = (EXT / name).read_text()
+        assert page.count('action: "save"') == 0 and page.count("saveMessage(") >= 3, f"{name} builds its own save message"
 
 
 @needs_node
@@ -301,7 +376,7 @@ console.log(JSON.stringify({
     assert out["seen"] == ["", "v2", "v2", ""]
     worker = (EXT / "background.js").read_text()
     # A save settles its vault once, at the start, and every request of it names that one.
-    saving = worker[worker.index("async function save("):worker.index("// Earlier versions held access")]
+    saving = worker[worker.index("async function saveNow("):worker.index("// Earlier versions held access")]
     assert saving.index("const { vault, vaultName } = await connection();") < saving.index("await setState(page.id, { stage: \"saving\"")
     assert saving.count('call("POST"') == 3 == saving.count(", { vault, ") and 'headers["X-Kaal-Vault"] = named' in worker
     # The list of vaults is asked for without naming one, so a vault that is gone cannot hide it.

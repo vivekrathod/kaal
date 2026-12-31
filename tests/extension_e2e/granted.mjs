@@ -1,7 +1,7 @@
 // The extension already holds access to the made-up site, as it does after the
 // person agrees to Chrome's question. A file the tab cannot read is then
 // fetched directly. tests/test_extension_e2e.py checks what this prints.
-import { Browser, Page, wait, until } from "./cdp.mjs";
+import { Browser, Page, wait, until, saveAsNote } from "./cdp.mjs";
 
 const { E2E_KAAL: KAAL, E2E_SITE: SITE, E2E_TOKEN: token, E2E_DEBUG_PORT: debugPort, E2E_EXTENSION_ID: extensionId } = process.env;
 const browser = new Browser(Number(debugPort));
@@ -26,7 +26,7 @@ await wait(800);
 const tabId = await sw.run("chrome.tabs.query({}).then(tabs => Math.max(...tabs.map(tab => tab.id)))");
 const popup = await browser.newTab(`${EXT}/popup.html?tab=${tabId}&url=${encodeURIComponent(`${SITE}/stubborn.pdf`)}&title=${encodeURIComponent("Stubborn statement")}`);
 await until(() => popup.page.run("!document.getElementById('regular').hidden"), "popup buttons");
-await popup.page.click("#regular");
+await saveAsNote(popup.page);
 const state = await until(() => sw.run(`chrome.storage.session.get("tab:${tabId}").then(s => { const v = s["tab:${tabId}"]; return v && v.stage !== "saving" ? v : null; })`), "the save", 60000);
 out.state = { stage: state.stage, mode: state.mode, site: state.site || null, message: state.message || null };
 if (state.noteId) {

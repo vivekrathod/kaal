@@ -1,7 +1,7 @@
 // Drives the Chrome extension in a real browser against a throwaway Kaal
 // server and a made-up receipt site, and prints what it saw as JSON.
 // tests/test_extension_e2e.py starts everything and checks the result.
-import { Browser, Page, wait, until } from "./cdp.mjs";
+import { Browser, Page, wait, until, saveAsNote } from "./cdp.mjs";
 
 const { E2E_KAAL: KAAL, E2E_SITE: SITE, E2E_TOKEN: token, E2E_DEBUG_PORT: debugPort, E2E_EXTENSION_ID: extensionId } = process.env;
 const browser = new Browser(Number(debugPort));
@@ -63,7 +63,7 @@ const before = (await api("/v1/library/notes?limit=1")).meta.total;
 ({ target, page } = await browser.newTab(popupFor(tabId, `${SITE}/receipt.html`, "Lakeside Dental - Payment receipt")));
 await until(() => page.run("!document.getElementById('regular').hidden"), "popup buttons");
 out.popupFirst = await page.run("[document.getElementById('medical').textContent, document.getElementById('regular').textContent]");
-await page.click("#regular");
+await saveAsNote(page);
 out.generalSaved = await until(() => page.run("(() => { const t = document.getElementById('status').textContent; return /Saved|went wrong|couldn|Kaal/.test(t) && !/Saving/.test(t) ? t : ''; })()"), "general save", 60000);
 out.generalLink = await page.run("(document.querySelector('#status a') || {}).href || ''").then((href) => href.replace(/[0-9a-f]{12}$/, "ID"));
 out.notesAdded = (await api("/v1/library/notes?limit=1")).meta.total - before;

@@ -82,7 +82,7 @@ const newestTab = () => sw.run("chrome.tabs.query({}).then((tabs) => Math.max(..
 // Each page is served from this machine; the popup is told the address it would have on its real site.
 const popupOn = async (tab, address, title) => {
   ({ target, page } = await open(`${EXT}/popup.html?tab=${tab}&url=${encodeURIComponent(address)}&title=${encodeURIComponent(title)}`));
-  await sized(page, 348, 400);
+  await sized(page, 320, 400);
   await until(() => page.run("!document.getElementById('medical').hidden && !document.getElementById('waiting').hidden"), "the popup's button");
 };
 
@@ -95,8 +95,10 @@ const articleId = await newestTab();
 await popupOn(articleId, `${SITE}/article`, "How to bleed a radiator - Hearthside Guides");
 const popupSays = await page.run("[...document.querySelectorAll('.capture-choices button')].map(b => b.textContent).join(' / ')");
 if (popupSays !== "Save as medical receipt / Save as regular note") throw new Error(`unexpected chooser: ${popupSays}`);
+await page.click("#regular");
+await until(() => page.run("document.activeElement === document.getElementById('ask-name')"), "the name to be asked for");
 const popupHeight = await page.run("Math.ceil(document.body.getBoundingClientRect().height)");
-const popup = await shoot(page, { x: 0, y: 0, width: 348, height: popupHeight });
+const popup = await shoot(page, { x: 0, y: 0, width: 320, height: popupHeight });
 await browser.closeTab(target.id);
 
 step("the made-up portal");
@@ -120,10 +122,10 @@ await wait(500);
 const panel = await shoot(page);
 await browser.closeTab(target.id);
 
-await compose("1-save-in-one-click.png",
+await compose("1-name-a-note.png",
   `<div style="position:relative;width:1280px;height:800px;overflow:hidden">
      <img src="${png(articleWide)}" width="1280" height="800">
-     <img src="${png(popup)}" width="348" height="${popupHeight}" style="position:absolute;top:10px;right:18px;border-radius:10px;box-shadow:0 10px 32px rgba(0,0,0,.28),0 0 0 1px rgba(0,0,0,.08)">
+     <img src="${png(popup)}" width="320" height="${popupHeight}" style="position:absolute;top:10px;right:18px;border-radius:10px;box-shadow:0 10px 32px rgba(0,0,0,.28),0 0 0 1px rgba(0,0,0,.08)">
    </div>`);
 await compose("4-check-a-receipt.png",
   `<div style="display:flex;width:1280px;height:800px;overflow:hidden">
