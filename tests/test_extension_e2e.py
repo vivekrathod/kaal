@@ -19,6 +19,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -324,6 +325,39 @@ def test_a_note_is_named_before_it_is_saved_and_a_receipt_never_asks(stage):
     assert out["refused"] == "error"
 
 
+def test_a_page_is_added_to_a_note_that_was_picked(stage):
+    out = drive(stage, "add.mjs")
+    assert out["startsWithNew"] == {"pressed": ["New note:true", "Add to existing:false"], "finding": False}
+    # The notes changed last, newest first; no receipt, nothing from the Trash.
+    titles = [row["title"] for row in out["recent"]]
+    assert len(titles) == 8 and set(titles[:2]) == {"Made-up boiler", "Household papers"} and all(title.startswith("Made-up note") for title in titles[2:])
+    assert out["opened"] == {"focus": "ask-find", "canSave": False, "naming": False}, "there is nothing to save into until a note is picked"
+    assert [row["title"] for row in out["byText"]] == ["Household papers"] and out["byText"][0]["about"].endswith("found in the text") and out["quotes"] is False
+    assert out["byTitle"] == ["Made-up boiler"] and "No notes" in out["none"]
+    assert out["searching"].startswith("Searching") and out["pickedNothing"] is True and out["latestWins"] is True
+    picked = out["picked"]
+    assert picked["arrows"] == 1 and "Made-up boiler" in picked["text"] and (picked["focus"], picked["heading"], picked["label"]) == ("ask-name", "Made-up statement", "Heading in the note")
+    assert out["beforeSave"] == {"state": None, "body": "First line.\n"}
+
+    added = out["added"]
+    assert (added["stage"], added["same"], added["kept"], added["title"], added["files"], added["made"]) == ("saved", True, [], "Made-up boiler", ["Made-up statement.pdf"], 0)
+    assert re.fullmatch(r"First line\.\n\n---\n\n## Made-up statement\n\nCaptured at: \S+\nSource URL: " + re.escape(stage.site) + r"/wide\.html\n\n\[Made-up statement\.pdf\]\(attachment:" + added["fileId"] + r"\)\n", added["body"]), added["body"]
+    assert out["said"] == out["panelSaid"] == "Added to “Made-up boiler”." and out["isPdf"] is True
+    # The note added to is offered first, and changing one's mind makes a new note after all.
+    assert out["firstNow"]["title"] == "Made-up boiler" and "1 file" in out["firstNow"]["about"]
+    assert out["changed"] == {"focus": "ask-find", "picked": False, "canSave": False}
+    assert out["newAfterAll"] == {"stage": "saved", "other": True, "made": 1}
+
+    # A failed save is repeated into the same note, once.
+    assert out["refused"] == {"message": "Made-up trouble.", "into": "Made-up boiler", "text": "CHOSEN WORDS"}
+    assert out["again"] == {"stage": "saved", "same": True, "times": 1, "last": True, "files": 1}
+    # When the answer was lost, Kaal is not asked again by itself.
+    assert out["lost"]["message"] == "Kaal may already have added this." and "before trying again" in out["lost"]["hint"]
+    assert (out["lost"]["asked"], out["lost"]["times"], out["lostLink"]) == (1, 1, True)
+    assert out["old"]["message"] == "This Kaal needs updating before it can add to a note." and "Try again" not in out["old"]["retry"] and out["old"]["made"] == 0
+    assert out["late"] == {"stage": "error", "times": 0, "made": 0}
+
+
 @pytest.mark.skipif(os.environ.get("KAAL_E2E_ACTION") != "1" or not shutil.which("xdotool"), reason="set KAAL_E2E_ACTION=1 with a display and xdotool to press the real shortcuts")
 def test_the_real_shortcuts_put_the_keyboard_on_the_name_and_enter_accepts_it(stage):
     out = drive(stage, "keys.mjs")
@@ -335,6 +369,8 @@ def test_the_real_shortcuts_put_the_keyboard_on_the_name_and_enter_accepts_it(st
     assert out["openSaved"] == {"stage": "saved", "title": "Made-up statement", "written": [1, 0], "pageHeardEnter": False}
     assert out["popup"] == ready and out["popupSaved"] == {"stage": "saved", "title": "Made-up statement", "written": [1, 0]}
     assert out["blob"] == {"stage": "saved", "message": None, "title": "Original PDF"}
+    # A note is found, picked and added to without the mouse.
+    assert out["picked"] == {"stage": "saved", "same": True, "written": [0, 0], "added": True}
     assert out["receipt"] == {"stage": "review", "written": [0, 1]}
 
 
@@ -461,6 +497,9 @@ def test_someone_with_several_vaults_chooses_where_a_save_goes(stage, tmp_path):
     assert (out["secondSave"]["here"], out["secondSave"]["there"]) == (200, 404)
     assert out["notesLink"], "the popup opens the notes of the vault it saves into"
     assert out["linkNamesTheVault"] is True and out["remembered"] is True
+    # Notes are looked for in the vault saved into. Another vault means another list, and a note picked in the first is let go of.
+    assert out["pickedIn"] == {"here": True, "after": {"picked": False, "canSave": False, "titles": ["Made-up statement"]}}
+    assert out["addedThere"] == {"stage": "saved", "same": True, "vault": True, "text": "Added to “Made-up statement”, in “Made-up household”."}
     # Kaal's web app shows which vault is open. A link into another vault changes nothing by itself:
     # the person is told where the note is, and opens that vault with a button.
     assert out["picker"] == ["Made-up notes", "Made-up household", "Only to look at (view only)"]

@@ -37,7 +37,8 @@ naming both ids (the setting replaces the list):
 KAAL_EXTENSION_IDS=ebmkcbpcihgiaoimcpncmadadogclmld,jimjfomjjedakpipjfpagdmkecjiehll
 ```
 
-The demo server the reviewer uses must run 1.0.0-rc2 or later.
+The demo server the reviewer uses must run 1.0.0-rc4 or later: from 1.5.0 on the
+extension can add to a note, which an older server cannot.
 
 ## Store listing tab
 
@@ -65,6 +66,7 @@ Kaal for Chrome saves what you are looking at to your own Kaal server: a private
 CHOOSE WHAT TO SAVE
 Click the Kaal icon and choose "Save as medical receipt" or "Save as regular note". Opening the popup doesn't save anything.
 • A note is named before it is saved: the page's title is filled in, so press Enter to keep it or type your own.
+• Or add the page to a note you already have: find it by its title or its text, and the page goes at the end.
 • A web page is kept as a PDF, printed by Chrome from the tab you are looking at, so a page behind a sign-in is saved as you see it.
 • A PDF, or a file you link to, is kept exactly as it is.
 • Right-click a page, a link or selected text for the same choices.
@@ -100,7 +102,7 @@ English.
 | Field | File |
 |---|---|
 | Store icon (128 x 128) | `chrome-extension/icons/icon-128.png` |
-| Screenshot 1 (1280 x 800) | `1-name-a-note.png`: the popup on an ordinary page, about to save it as a note, with its name filled in |
+| Screenshot 1 (1280 x 800) | `1-name-a-note.png`: the popup on an ordinary page, about to save it as a note, with its name filled in and the choice of adding to an existing one |
 | Screenshot 2 | `2-web-notes.png`: the notes, the web app's first screen |
 | Screenshot 3 | `3-web-note.png`: a note, with a table and a PDF, in the web app |
 | Screenshot 4 | `4-check-a-receipt.png`: a medical receipt checked in the side panel beside the page it came from |
@@ -164,13 +166,13 @@ Used for one thing: the "Connect with my Kaal sign-in" button on the settings pa
 **sidePanel**
 
 ```text
-After the user saves a medical receipt, shows Kaal's review screen in the side panel beside the page it came from, so the values read from it can be checked against the page. When a save is started with the keyboard shortcut or a right-click entry, the side panel asks for the note's name and says how the save went.
+After the user saves a medical receipt, shows Kaal's review screen in the side panel beside the page it came from, so the values read from it can be checked against the page. When a save is started with the keyboard shortcut or a right-click entry, the side panel asks for the note's name, or which existing note to add to, and says how the save went.
 ```
 
 **storage**
 
 ```text
-Keeps, on this computer, the address of the user's Kaal server, the token that server gave the extension (or one the user pasted), the names of the user's vaults on that server and the one they chose to save into, the host names of the sites that receipts in their vault were saved from (the ones saved here, and the list their server gives), and the progress of a save being asked about or under way: the page's address and title, the note's name and any text selected (session storage, cleared when Chrome closes).
+Keeps, on this computer, the address of the user's Kaal server, the token that server gave the extension (or one the user pasted), the names of the user's vaults on that server and the one they chose to save into, the host names of the sites that receipts in their vault were saved from (the ones saved here, and the list their server gives), and the progress of a save being asked about or under way: the page's address and title, the note's name, the title of the note it is added to and any text selected (session storage, cleared when Chrome closes).
 ```
 
 **Host permission (optional_host_permissions)**
@@ -222,9 +224,9 @@ https://OWNER.github.io/REPO/privacy.html
 ## Test instructions (for the reviewer)
 
 The dashboard has a field for these. They need the same demo server as the
-iPhone app's review (see `ios/AppStore/review-notes.md`), running Kaal 1.0.0-rc2
-or later, which knows the store's copy; an older one answers "This Kaal does
-not know that extension". Try the steps yourself before submitting, with a
+iPhone app's review (see `ios/AppStore/review-notes.md`), running Kaal 1.0.0-rc4
+or later: one before 1.0.0-rc2 answers "This Kaal does not know that extension",
+and one before 1.0.0-rc4 cannot add to a note. Try the steps yourself before submitting, with a
 copy that has the store's extension id: a draft cannot be installed from the
 store, so unzip the uploaded package, put the store item's public key (the
 dashboard's Package tab, "View public key", the text between the BEGIN and
@@ -239,7 +241,7 @@ reviewer's password: the `KAAL_DEMO_PASSWORD` line of
 ```text
 Kaal for Chrome needs a Kaal server. Use our demo server, which holds only made-up data.
 1. Open the extension's Settings (the button in its popup). Type the address DEMO-ADDRESS and press "Connect with my Kaal sign-in". The demo server's sign-in page opens in a window: sign in with the name reviewer and the password DEMO-PASSWORD, then press Allow. (If the window shows Allow at once because this browser was signed in to the demo server earlier, it asks for the same password before Allow.) The settings page says "Connected as …". (The identity permission is used only for this window.)
-2. Open any web page and click the Kaal icon, then "Save as regular note". The popup asks for the note's name, with the page's title filled in: press Enter. Chrome shows its debugging bar for a moment while the page is printed to a PDF. The popup says "Saved to Kaal." with a link to the note.
+2. Open any web page and click the Kaal icon, then "Save as regular note". The popup asks for the note's name, with the page's title filled in: press Enter. Chrome shows its debugging bar for a moment while the page is printed to a PDF. The popup says "Saved to Kaal." with a link to the note. To add the page to that note instead, click "Save as regular note" again, then "Add to existing", pick the note and press Save.
 3. To try a receipt: open a page with a receipt or invoice on it (any page will do), click the Kaal icon, then "Save as medical receipt". The side panel opens with what Kaal read; press "Looks right" or "Save for later".
 4. To see everything saved: open DEMO-ADDRESS in a tab and, if it asks, sign in with the same name and password.
 ```

@@ -15,6 +15,13 @@ medical receipt beside the page it came from.
   change here; the attached file and the page's own title keep theirs. A
   medical receipt is never asked about: the side panel shows its values
   instead.
+- **Or add to a note you have.** Next to **New note** is **Add to existing**.
+  It lists the notes changed last; type to search titles, tags and text, and
+  pick one with a click, or the arrow keys and Enter. The page, file or
+  selected text goes at the end of that note, under a heading you can change,
+  with the date and the page's address. Receipts and the Trash are not
+  offered. This needs Kaal server 1.0.0-rc4 or newer; an older one is said to
+  need updating, and nothing is saved.
 - **A web page is kept as a PDF**, printed by Chrome from the tab you are
   looking at, so a page behind a sign-in is saved as you see it: with the
   styles it has on the screen, not the site's print version, and on paper as
@@ -159,7 +166,8 @@ for). Any `Kaal Capture` folder left in Downloads is no longer used.
 
 No build step. `lib.js` holds the decisions that need no browser
 (`tests/test_extension.py` runs it under Node), and `ask.js` the form that asks
-for a note's name, which the popup and the side panel share. `web/` holds copies of the web
+for a note's name or which note to add to, which the popup and the side panel
+share. `find.js` looks for those notes. `web/` holds copies of the web
 app's files that the side panel shares; change the originals in `kaal/web/` and
 run `bin/sync-extension-web.py`. The icons in `icons/` are drawn by
 `bin/make-icons.py`.

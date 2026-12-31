@@ -4,8 +4,9 @@
 import { connect } from "/web/api.js";
 import { h, replace, notice } from "/web/ui.js";
 import { reviewView } from "/web/views/review.js";
-import { MODES, stateKey, accessAsk, LOAD_AGAIN, inKaal, savedLine, saveMessage, TAB_CHANGED } from "/lib.js";
+import { MODES, stateKey, accessAsk, LOAD_AGAIN, inKaal, savingInto, savedLine, saveMessage, TAB_CHANGED } from "/lib.js";
 import { askForm } from "/ask.js";
+import { findNotes } from "/find.js";
 
 const tabId = Number(new URLSearchParams(location.search).get("tab"));
 const key = stateKey(tabId);
@@ -15,6 +16,7 @@ let leave = null;
 let shown = "";
 let closing = null;
 let closed = false;
+let asked = null;
 
 function close() {
   closed = true;
@@ -31,6 +33,15 @@ function heading(server, state) {
     h("div", { class: "panel-links" }, link, h("button", { type: "button", class: "button small", onClick: close }, "Close"))));
 }
 
+// Where the save goes, for someone who has a choice of vaults. It is made in the popup.
+const where = h("p", { class: "hint" });
+async function showWhere() {
+  const { vault = "", vaults = [] } = await chrome.storage.local.get(["vault", "vaults"]);
+  const into = savingInto(vaults, vault);
+  where.hidden = !into;
+  where.textContent = into ? `Saving into “${into.name}”.` : "";
+}
+
 async function render() {
   if (closed) return;
   const [{ server = "", token = "" }, session] = await Promise.all([chrome.storage.local.get(["server", "token"]), chrome.storage.session.get(key)]);
@@ -40,6 +51,7 @@ async function render() {
   shown = now;
   if (leave) leave();
   leave = null;
+  asked = null;
   clearTimeout(closing);
   heading(server, state);
 
@@ -54,15 +66,17 @@ async function render() {
   }
   if (state.stage === "asking") {
     // The shortcut or the right-click entry: the note is named here, and only then saved.
-    const { form, focus } = askForm({
+    asked = askForm({
       name: state.name,
+      find: findNotes,
       onSave: (answer) => chrome.runtime.sendMessage(saveMessage(state, tabId, answer)).catch(() => {
         replace(root, notice("Kaal couldn't start the save. Try again from the page.", "error"));
       }),
       onCancel: close,
     });
-    replace(root, form);
-    focus();
+    replace(root, where, asked.form);
+    showWhere();
+    asked.focus();
     // The worker compares addresses to see that the tab still shows the page asked about. Chrome
     // does not tell the address of a temporary PDF, so there a page loading in the tab ends it.
     if (!state.url) {
@@ -100,7 +114,7 @@ async function render() {
     return;
   }
   if (state.stage === "saved") {
-    replace(root, notice(savedLine("general", state.vaultName)), h("p", { class: "hint" }, "This panel closes by itself."));
+    replace(root, notice(savedLine("general", state.vaultName, state.addedTo)), h("p", { class: "hint" }, "This panel closes by itself."));
     closing = setTimeout(close, 5000);
     return;
   }
@@ -118,5 +132,9 @@ async function render() {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if ((area === "session" && changes[key]) || (area === "local" && (changes.server || changes.token))) render();
+  if (area === "local" && changes.vault && asked) {
+    showWhere();
+    asked.vaultChanged();
+  }
 });
 render();
