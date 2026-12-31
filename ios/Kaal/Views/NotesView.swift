@@ -211,10 +211,7 @@ struct NoteView: View {
     @ViewBuilder private var content: some View {
         let files = NoteFiles(note: note.id.text, attachments: attachments)
         // A file is shown once: where the text mentions it, or else under the note.
-        let inText = Markdown.fileKeys(in: note.body.text)
-        let loose = attachments.filter { file in
-            !inText.contains(file.id.text.lowercased()) && !inText.contains(file.source.resource_id.text.lowercased())
-        }
+        let loose = NoteFiles.under(note.body.text, attachments)
 
         Text(note.title.text.isEmpty ? "Untitled" : note.title.text).font(.title2.bold())
         HStack {

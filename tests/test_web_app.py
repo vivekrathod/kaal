@@ -140,8 +140,8 @@ def test_a_new_notes_files_can_be_placed_before_saving_and_a_linked_pdf_is_shown
     # Stand-in ids are swapped for the real ones after the files are stored.
     assert "id: `new${++chosenSoFar}`" in notes and "(attachment:${waiting[position].id})" in notes
     assert "new\\d{1,4}" in (WEB / "markdown.js").read_text()
-    # Cards under the note are only for PDFs the text does not mention.
-    assert 'isPdf(file) && !shownInText.has(file.id)' in notes and 'a.pdf-link' in notes
+    # Cards under the note are for PDFs the text does not mention, and for pages saved from Chrome.
+    assert 'isPdf(file) && (isSavedPage(file) || !shownInText.has(file.id))' in notes and 'a.pdf-link' in notes
     assert "save first, then edit the note" not in notes
 
 

@@ -234,6 +234,20 @@ final class MarkdownTests: XCTestCase {
         XCTAssertEqual(Markdown.fileKeys(in: text), ["abcdef12", "0123456789abcdef0123456789abcdef", "new2"])
     }
 
+    func testPagesSavedFromChromeAreListedUnderTheNoteOldestFirst() {
+        let files = JSON.parse(Data(#"""
+        [{"id": "aaaaaa01", "name": "First page.pdf", "source": {"type": "browser-capture"}},
+         {"id": "aaaaaa02", "name": "Manual.pdf"},
+         {"id": "aaaaaa03", "name": "Second page.pdf", "source": {"type": "browser-capture"}},
+         {"id": "aaaaaa04", "name": "Photo.png", "source": {"type": "browser-capture"}},
+         {"id": "aaaaaa05", "name": "Loose.pdf"}]
+        """#.utf8)).list
+        XCTAssertEqual(files.count, 5)
+        let text = "[Manual.pdf](attachment:aaaaaa02)\n\n[Second page.pdf](attachment:aaaaaa03)\n\n![Photo](attachment:aaaaaa04)"
+        XCTAssertEqual(NoteFiles.under(text, files).map(\.name.text), ["First page.pdf", "Second page.pdf", "Loose.pdf"],
+                       "a page added to a note is with the one that began it; a file placed by hand stays in the text")
+    }
+
     func testLinksGoOnlyToTheWebMailOrTheNotesOwnFiles() {
         let made = Markdown.inline("[web](https://example.org) [mail](mailto:a@example.org) [file](attachment:abcdef12) [bad](javascript:alert(1)) [tel](tel:123)")
         let links = made.runs.compactMap { $0.link?.absoluteString }
